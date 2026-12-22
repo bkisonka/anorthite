@@ -69,10 +69,16 @@ bool Verifier::WindowRecorder::head() {
                 }
                 if (tap_read) { h.tap_bf16 = v_.df_taps_ + tap * N; h.tap_ld = v_.df_ld_; }
                 hc_fused_read(h, cs);
-            } else if (!v_.prof_on_ && !v_.batch_rec_ && !ple_open && !lz_open && !l2a_open && hc_read_ada_supported(fa.data(), T)) {
-                hc_read_ada(fa.data(), T, cs);
             } else {
-                fused_gr_read_multi(fa.data(), T, v_.xn_, cs);
+                // the persistent kernel's tiles (its window width): a token's rows are independent, so the tiles hold
+                // the one-window read's bits; it needs every SM, so no side branch beside it
+                const int at = hc_read_ada_tile_tokens();
+                bool ada = !v_.prof_on_ && !v_.batch_rec_ && !ple_open && !lz_open && !l2a_open && at > 0;
+                for (int t0 = 0; ada && t0 < T; t0 += at) ada = hc_read_ada_supported(fa.data() + t0, std::min(T - t0, at));
+                if (ada)
+                    for (int t0 = 0; t0 < T; t0 += at) hc_read_ada(fa.data() + t0, std::min(T - t0, at), cs);
+                else
+                    fused_gr_read_multi(fa.data(), T, v_.xn_, cs);
             }
         } else {
             for (int t = 0; t < T; ++t) {

@@ -639,6 +639,8 @@ void hc_read_ada_init() {
 
 bool hc_read_ada_available() { return g_on && ada_dev().ok; }
 
+int hc_read_ada_tile_tokens() { return hc_read_ada_available() ? MT : 0; }
+
 int hc_read_ada_occupancy(int n_tok, int* smem_bytes) {
     int occ = 0;
     const int g = grid_of(ada_dev());

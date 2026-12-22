@@ -17,6 +17,9 @@ void hc_read_ada_enable(bool on);
 void hc_read_ada_init();
 /// Whether the persistent kernel initialised on the current device (false: the plain kernels run the read).
 bool hc_read_ada_available();
+/// The kernel's window width on the current device (its tiles' token count); 0 when it does not fit. A wider window
+/// runs as consecutive tiles: a token's rows are independent, so the tiles hold the one-window read's bits.
+int hc_read_ada_tile_tokens();
 /// The current device and these arguments run the kernel (device, geometry, 8-bit copies, alignment).  The kernel needs
 /// every CTA resident: a caller takes it only when no side branch runs beside the read.
 bool hc_read_ada_supported(const FusedGrArgs* a, int n_tok);

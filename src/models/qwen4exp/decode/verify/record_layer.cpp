@@ -139,13 +139,18 @@ bool Verifier::WindowRecorder::pre(int64_t l) {
             a.eps = EPS; a.lo = v_.lo_ + t * g.hc_lr; a.rs = v_.rs_ + t * HC;
             a.inject_out = inj_out + t * HC; a.mixed = v_.mixed_ + t * N;
         }
-        // compute capability 8.9: one persistent kernel with these bits; it needs every SM, so no side branch beside it
-        if (!v_.prof_on_ && !v_.batch_rec_ && !ple_open && !lz_open && hc_read_ada_supported(fa.data(), n)) {
+        // compute capability 8.9/8.6: one persistent kernel with these bits, the window's tokens in tiles of its
+        // width (a token's rows are independent, so the tiles hold the one-window read's bits); it needs every SM,
+        // so no side branch beside it
+        const int at = hc_read_ada_tile_tokens();
+        bool ada = !v_.prof_on_ && !v_.batch_rec_ && !ple_open && !lz_open && at > 0;
+        for (int t0 = 0; ada && t0 < n; t0 += at) ada = hc_read_ada_supported(fa.data() + t0, std::min(n - t0, at));
+        if (ada) {
             if (l2a_open) {
                 cudaStreamWaitEvent(cs, v_.l2a_join_, 0);
                 l2a_open = false;
             }
-            hc_read_ada(fa.data(), n, cs);
+            for (int t0 = 0; t0 < n; t0 += at) hc_read_ada(fa.data() + t0, std::min(n - t0, at), cs);
             return;
         }
         fused_gr_read_multi(fa.data(), n, v_.xn_, cs, v_.prof_on_ ? v_.prof_ : nullptr,

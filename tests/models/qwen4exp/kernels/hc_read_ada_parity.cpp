@@ -24,7 +24,7 @@
 namespace K = basalt::kernels;
 
 namespace {
-constexpr int N = 2560, HC = 4, D = N * HC, LR = 320, TM = K::kFusedGrMaxT;
+constexpr int N = 2560, HC = 4, D = N * HC, LR = 320, TM = 2 * K::kFusedGrMaxT;   // the buffers hold the wide-window check
 
 #define CK(x) do { cudaError_t e_ = (x); if (e_) { std::printf("CUDA %s @%d\n", cudaGetErrorString(e_), __LINE__); std::exit(1); } } while (0)
 
@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
     cudaStream_t s;
     CK(cudaStreamCreate(&s));
     const Set hot = make_set(rng);
-    for (int T = 1; T <= TM; ++T) {
+    for (int T = 1; T <= K::kFusedGrMaxT; ++T) {
         int smem = 0;
         const int occ = K::hc_read_ada_occupancy(T, &smem);
         std::printf("T=%d: %d CTA(s) per SM at %d bytes of shared memory\n", T, occ, smem);
@@ -148,7 +148,7 @@ int main(int argc, char** argv) {
                 if (apart && !apply) continue;
                 size_t tot = 0;
                 size_t perk[kOuts] = {};
-                for (int T = 1; T <= TM; ++T) {
+                for (int T = 1; T <= K::kFusedGrMaxT; ++T) {
                     fill_args(fa, T, hot, b, apply, apart, inject, b.ip0, b.inj);
                     if (!K::hc_read_ada_supported(fa, T)) { std::printf("not supported: T=%d\n", T); ++bad; continue; }
                     reset();
@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
                     }
                 }
                 std::printf("grid %3d apply %d R %s inject %d: T1-T%d x%d vs the two kernels: %zu differing bytes\n", gr, apply,
-                            apart ? "apart   " : "in place", inject, TM, iters, tot);
+                            apart ? "apart   " : "in place", inject, K::kFusedGrMaxT, iters, tot);
                 if (tot) {
                     std::printf("  by output:");
                     for (size_t k = 0; k < kOuts; ++k) std::printf(" %s %zu", outs[k].name, perk[k]);
@@ -173,6 +173,30 @@ int main(int argc, char** argv) {
                 }
                 bad += (int) std::min<size_t>(tot, 1000000);
             }
+        }
+        {   // the wide window: consecutive tiles hold the plain multi read's bits (the engine's tiling for windows
+            // past the kernel's own width)
+            K::hc_read_ada_test_grid(0);   // the device's grid: the grid loops may have left a forced one
+            K::FusedGrArgs fa[TM];
+            for (const int TW : {K::kFusedGrMaxT + 1, TM}) {
+                fill_args(fa, TW, hot, b, true, false, true, b.ip0, b.inj);
+                reset();
+                if (!K::hc8_gr_read_multi(fa, TW, N, HC, s)) { std::printf("wide T=%d: no two-kernel read\n", TW); ++bad; continue; }
+                CK(cudaStreamSynchronize(s));
+                const auto ref = snap(TW);
+                for (int it = 0; it < iters; ++it) {
+                    reset();
+                    for (int t0 = 0; t0 < TW; t0 += K::kFusedGrMaxT)
+                        K::hc_read_ada(fa + t0, std::min(TW - t0, K::kFusedGrMaxT), s);
+                    CK(cudaStreamSynchronize(s));
+                    const auto g = snap(TW);
+                    size_t tot = 0;
+                    for (size_t k = 0; k < kOuts; ++k)
+                        for (size_t j = 0; j < ref[k].size(); ++j) tot += ref[k][j] != g[k][j];
+                    if (tot) { std::printf("wide T=%d: %zu differing bytes\n", TW, tot); bad += (int) std::min<size_t>(tot, 1000000); }
+                }
+            }
+            std::printf("wide windows (T %d, %d) as tiles: checked against the two kernels\n", K::kFusedGrMaxT + 1, TM);
         }
         K::hc_read_ada_test_grid(0);
         if (K::wait_abort_code() != 0) { std::printf("abort word %s\n", K::wait_abort_text(K::wait_abort_code()).c_str()); ++bad; }
