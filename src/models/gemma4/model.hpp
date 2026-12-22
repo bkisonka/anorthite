@@ -31,6 +31,10 @@ struct Mat {
     const float* scale = nullptr;
     int64_t rows = 0, K = 0;
     basalt::kernels::wgemm::Format fmt = basalt::kernels::wgemm::Format::F8;
+    // Dense RAM tier (the pack outgrew the card): the weight blob lives in pinned host memory and streams into the
+    // device arena before each use (Session::tier_load); w points at the arena slice, bytes is the stream's size.
+    uint8_t* host = nullptr;
+    uint64_t bytes = 0;
 };
 
 struct LayerWeights {
@@ -94,6 +98,18 @@ public:
     const LayerWeights& layer(int l) const { return layers_[(size_t) l]; }
     const uint16_t* embedding() const { return embd_dev_; }   ///< BF16 [n_vocab][n_embd], mapped host memory or VRAM fallback
     const Mat& head() const { return head_; }               ///< rows n_vocab, a scale per row
+    /// A tiered mat's blob into its arena slice, on the caller's stream: for readers outside Session::tier_load
+    /// (the prompt path reads the mats itself)
+    void tier_stage(const Mat& m, void* stream) const {
+        if (m.host == nullptr || dense_arena_ == nullptr) return;
+        cudaMemcpyAsync(const_cast<uint8_t*>(m.w), m.host, m.bytes, cudaMemcpyHostToDevice, (cudaStream_t) stream);
+    }
+    /// BASALT_EXP_PROMPT_STAGE=1: a prefill chunk logs its first layer's sums (the acceptance invariant: a warmup
+    /// without a prompt_stage line means its prefix ran on a path that skips the tier's staging); safe around
+    /// captures: the chunk's caller synchronises its stream
+    bool prompt_stage() const { return prompt_stage_; }
+    /// An FNV of a device range, read back in one piece (the prompt stage's log)
+    uint64_t hash_device(const void* dev, size_t bytes) const;
     const float* output_norm() const { return output_norm_; }
     const float* ones() const { return ones_; }               ///< [n_embd] of 1: the router input's unweighted norm
     int64_t n_ff_pad() const { return n_ff_pad_; }            ///< the MLP's inner width as the products read it
@@ -177,6 +193,11 @@ private:
     model::LoadRequest flags_;
     std::vector<LayerWeights> layers_;
     std::vector<void*> dev_;                 ///< every device allocation, freed with the model
+    uint8_t* dense_arena_ = nullptr;         ///< dense RAM tier's shared device slice: one tensor at a time streams in
+    uint64_t dense_max_ = 0, dense_bytes_ = 0; ///< the arena's size and the tier's total in host RAM
+    int dense_mats_ = 0;                     ///< tiered tensor count (the load log)
+    bool prompt_stage_ = false;              ///< BASALT_EXP_PROMPT_STAGE (the prefill-chunk stage log)
+    uint64_t weight_keep_free_ = 0;          ///< the card keeps this beside the weights: one conversation's device bytes
     uint16_t* embd_host_ = nullptr;          ///< pinned, mapped
     uint16_t* embd_dev_ = nullptr;
     Mat head_;

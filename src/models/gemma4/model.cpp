@@ -28,6 +28,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace basalt::models::gemma4 {
 namespace {
@@ -304,25 +305,54 @@ bool Gemma4Model::mat(const std::string& name, int64_t rows, int64_t K, core::Lo
                                     : " is missing");
         return false;
     }
-    void* p = device_buf(t->bytes);
+    size_t free_b = 0, total_b = 0;
+    basalt::core::gpu_mem_info(&free_b, &total_b);
+    // weights fill the card only while one conversation's bytes stay free; the rest tiers at once
+    void* p = free_b >= t->bytes + weight_keep_free_ ? device_buf(t->bytes) : nullptr;
+    uint8_t* host = nullptr;
     if (!p) {
-        err = "out of device memory loading " + name;
-        return false;
+        // Dense RAM tier (llama.cpp's offload analogue for a pack the card cannot hold): the weight lives in pinned
+        // host memory and streams into the shared device arena before each use (Session::tier_load); decoding over
+        // tiered layers is PCIe-bound. The scales stay on the device: per matrix they are bytes.
+        if (cudaHostAlloc((void**) &host, t->bytes, cudaHostAllocDefault) != cudaSuccess) {
+            err = "out of device memory loading " + name;
+            return false;
+        }
+        ++dense_mats_;
+        dense_bytes_ += t->bytes;
+        dense_max_ = t->bytes > dense_max_ ? t->bytes : dense_max_;
     }
     core::LoadItem it;
     it.file = file;
     it.off = t->offset;
     it.bytes = t->bytes;
-    it.dev = p;
-    it.device = device_;
+    if (host) {
+        it.host = host;
+        it.device = -1;
+    } else {
+        it.dev = p;
+        it.device = device_;
+    }
     reads.add(it);
     m.w = static_cast<uint8_t*>(p);
+    m.host = host;
+    m.bytes = t->bytes;
     m.rows = rows;
     m.K = K;
     m.fmt = nvfp4 ? basalt::kernels::wgemm::Format::Nvfp4 : basalt::kernels::wgemm::Format::F8;
     weight_bytes_ += t->bytes;
     m.scale = small(name + ".scale", per_row ? (uint64_t) rows : 1, reads, file, err);
     return m.scale != nullptr;
+}
+
+// BASALT_EXP_PROMPT_STAGE: an FNV of a device range, read back in one piece (the prompt stage's log)
+uint64_t Gemma4Model::hash_device(const void* dev, size_t bytes) const {
+    static thread_local std::vector<uint8_t> back;
+    if (back.size() < bytes) back.resize(bytes);
+    if (cudaMemcpy(back.data(), dev, bytes, cudaMemcpyDeviceToHost) != cudaSuccess) return 0;
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i < bytes; ++i) { h ^= back.data()[i]; h *= 1099511628211ull; }
+    return h;
 }
 
 model::Result Gemma4Model::plan(const model::LoadRequest& req, core::LoadPlan& reads,
@@ -332,6 +362,7 @@ model::Result Gemma4Model::plan(const model::LoadRequest& req, core::LoadPlan& r
     const std::string& path = req.paths.front();
     if (!open_pack(path, pack_, err)) return {model::Status::Error, "gemma4: " + err};
     flags_ = req;
+    prompt_stage_ = getenv("BASALT_EXP_PROMPT_STAGE") != nullptr && getenv("BASALT_EXP_PROMPT_STAGE")[0] != 0;
     cudaGetDevice(&device_);
     kv_ = parse_kv(req.kv);
     const Geometry& g = pack_.geo;
@@ -382,6 +413,12 @@ model::Result Gemma4Model::plan(const model::LoadRequest& req, core::LoadPlan& r
     }
     // the rotary tables of the two layer kinds, for the longest context the model takes
     const int64_t want = req.max_context > 0 ? req.max_context : kDefaultContext;
+    // The dense tier's line, early (the weights load before the budget section): the card keeps one conversation's
+    // bytes beside the weights - KV, the session's pools, the model's reserve - plus kTierMargin for what sits between
+    // the weights and the KV (the CUDA context, the vision region, allocator fragmentation; measured on a 12 GiB
+    // RTX 3060 with Gemma 4 12B F8); everything past the line tiers to host RAM
+    constexpr uint64_t kTierMargin = (uint64_t) 1792 * kMiB;
+    weight_keep_free_ = session_bytes(g, want, kv_) + kSessionOwn + kCardSpare + kTierMargin;
     for (int kind = 0; kind < 2; ++kind) {
         const int l = (int) (std::find(g.swa.begin(), g.swa.end(), kind == 0) - g.swa.begin()) % g.n_layers;
         const LayerShape sh = g.shape(l);
@@ -566,6 +603,73 @@ model::Result Gemma4Model::plan(const model::LoadRequest& req, core::LoadPlan& r
                       (double) weight_bytes_ / (double) kGiB, mlp_nvfp4_ ? "FP8, the MLP NVFP4" : "FP8", ex,
                       (double) V * E * 2 / (double) kGiB, embd_host_ ? "RAM" : "VRAM",
                       (long long) ctx_, (unsigned long long) n_sess, kv_name(kv_));
+    // The dense tier's arena: one shared slice the size of the largest tiered tensor; Session::tier_load streams each
+    // tiered weight into it before the layer runs (inside the window's graph: the copies are static memcpy nodes)
+    if (dense_mats_ > 0) {
+        // The arena holds mats that a gemm reads at the same time in DISTINCT slices; mats used one after another
+        // take turns on the same slice. Two regions: the attention group (q+k+v together, then o, then the head
+        // reuse it) and the ffn group (gate+up together, then down). The drafter's windows run after the body's, so
+        // its mats take the same turns; a region is sized for the largest set its group ever holds.
+        uint64_t r1 = 0, r2 = 0;
+        auto solo1 = [&](const Mat& m) { if (m.host) r1 = r1 > m.bytes ? r1 : m.bytes; };
+        auto attn_group = [&](const LayerWeights& w) {
+            if (!w.q.host) return;
+            const uint64_t sum = w.q.bytes + w.k.bytes + (w.sh.one ? 0 : w.v.bytes);
+            r1 = r1 > sum ? r1 : sum;
+        };
+        auto ffn_group = [&](const LayerWeights& w) {
+            if (!w.gate.host) return;
+            const uint64_t sum = w.gate.bytes + w.up.bytes;
+            r2 = r2 > sum ? r2 : sum;
+        };
+        solo1(head_);
+        for (const LayerWeights& w : layers_) { attn_group(w); ffn_group(w); solo1(w.o); solo1(w.down); }
+        if (const DrafterWeights* d = drafter_.get()) {
+            solo1(d->pre), solo1(d->post), solo1(d->head);
+            for (const DrafterLayer& w : d->layers) {
+                solo1(w.q), solo1(w.o), solo1(w.down);
+                if (w.gate.host) { const uint64_t sum = w.gate.bytes + w.up.bytes; r2 = r2 > sum ? r2 : sum; }
+            }
+        }
+        dense_arena_ = static_cast<uint8_t*>(device_buf(r1 + r2));
+        if (!dense_arena_)
+            return fail("the dense tier's streaming arena (" + std::to_string((r1 + r2) >> 20) +
+                        " MiB) did not fit the card");
+        const uint8_t* r2_base = dense_arena_ + r1;
+        // Assign slices: attention group per layer (q at 0, k after q, v after k), ffn group (gate at the ffn
+        // region, up after gate); solos at their region's 0. A mat is tiered iff its host blob is set.
+        auto attn_place = [&](LayerWeights& w) {
+            uint64_t at = 0;
+            for (Mat* m : {&w.q, &w.k, &w.v}) {
+                if (m->host && m->w == nullptr) { m->w = dense_arena_ + at; at += m->bytes; }
+            }
+        };
+        auto ffn_place = [&](LayerWeights& w) {
+            uint64_t at = 0;
+            for (Mat* m : {&w.gate, &w.up}) {
+                if (m->host && m->w == nullptr) { m->w = r2_base + at; at += m->bytes; }
+            }
+        };
+        auto solo_place = [&](Mat& m) { if (m.host && m.w == nullptr) m.w = dense_arena_; };
+        solo_place(head_);
+        for (LayerWeights& w : layers_) { attn_place(w); ffn_place(w); solo_place(w.o); solo_place(w.down); }
+        if (DrafterWeights* d = drafter_.get()) {
+            solo_place(d->pre), solo_place(d->post), solo_place(d->head);
+            for (DrafterLayer& w : d->layers) {
+                if (w.q.host && w.q.w == nullptr) w.q.w = dense_arena_;
+                solo_place(w.o), solo_place(w.down);
+                uint64_t at = 0;
+                for (Mat* m : {&w.gate, &w.up}) {
+                    if (m->host && m->w == nullptr) { m->w = r2_base + at; at += m->bytes; }
+                }
+            }
+        }
+        basalt::log::info("basalt",
+                          "gemma4: dense tier: %d tensors, %llu MiB in host RAM, arena %llu MiB - decoding over tiered"
+                          " layers streams from PCIe (llama.cpp's offload, in-engine)",
+                          dense_mats_, (unsigned long long) (dense_bytes_ >> 20),
+                          (unsigned long long) ((r1 + r2) >> 20));
+    }
     return {};
 }
 

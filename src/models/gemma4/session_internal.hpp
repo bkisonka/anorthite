@@ -211,6 +211,9 @@ private:
     KvSegs kv_segs(int l) const;
     void attn_rows(const Attn& a, int64_t qd, int rows);
     void product(const Mat& m, float* y, int64_t ld_y, int rows);
+    // A dense-tier weight streams from pinned host RAM into its arena slice (no-op for card-resident mats): one H2D
+    // copy per use, on the session's stream - inside a captured window it is a static memcpy node
+    void tier_load(const Mat& m);
     void body(int rows, int head, int64_t full_keys, float* logits, float* tap);
     void dproduct(const Mat& m, const float* x, int64_t ld_x, float* y, bool row_scales = false);
     void draft_chain(int n);

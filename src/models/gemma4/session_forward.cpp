@@ -108,7 +108,13 @@ void Session::attn_rows(const Attn& a, int64_t qd, int rows) {
     }
 }
 
+void Session::tier_load(const Mat& m) {
+    if (m.host == nullptr) return;
+    cudaMemcpyAsync(const_cast<uint8_t*>(m.w), m.host, m.bytes, cudaMemcpyHostToDevice, stream_);
+}
+
 void Session::product(const Mat& m, float* y, int64_t ld_y, int rows) {
+    tier_load(m);
     wg::Call c;
     c.fmt = m.fmt;
     c.K = m.K;
@@ -132,6 +138,8 @@ void Session::body(int rows, int head, int64_t full_keys, float* logits, float* 
         const LayerWeights& w = m_.layer(l);
         const LayerShape& s = w.sh;
         const int64_t qd = (int64_t) s.n_head * s.hd, kd = (int64_t) s.n_kv * s.hd;
+        tier_load(w.q), tier_load(w.k);
+        if (!s.one) tier_load(w.v);
         {
             wg::Call c;
             c.fmt = wg::Format::F8;
@@ -187,6 +195,7 @@ void Session::body(int rows, int head, int64_t full_keys, float* logits, float* 
             fe.experts = x.ex_rows, fe.weights = x.rw, fe.k = g_.n_used, fe.n1 = w.post_ffw1, fe.n2 = w.post_ffw2;
         }
         wg::norm_pack(x.x, w.ffn_norm, g_.rms_eps, E, rows, x.act, nullptr, stream_);
+        tier_load(w.gate), tier_load(w.up);
         {
             wg::Call c;
             c.fmt = w.gate.fmt;
@@ -211,6 +220,7 @@ void Session::body(int rows, int head, int64_t full_keys, float* logits, float* 
     wg::pack(x.xn + (size_t) (rows - head) * E, E, E, head, x.act, stream_);
     {
         const Mat& hm = m_.head();
+        tier_load(hm);
         wg::Call c;
         c.fmt = wg::Format::F8;
         c.K = hm.K;
@@ -223,6 +233,7 @@ void Session::body(int rows, int head, int64_t full_keys, float* logits, float* 
 }
 
 void Session::dproduct(const Mat& m, const float* x, int64_t ld_x, float* y, bool row_scales) {
+    tier_load(m);
     wg::pack(x, ld_x, m.K, 1, ds_.act, stream_);
     wg::Call c;
     c.fmt = wg::Format::F8;
@@ -249,6 +260,7 @@ void Session::draft_chain(int n) {
         dproduct(dw.pre, ds_.in, 2 * E, ds_.hs);
         for (const DrafterLayer& w : dw.layers) {
             const int64_t qd = (int64_t) w.sh.n_head * w.sh.hd;
+            tier_load(w.q);
             wg::norm_pack(ds_.hs, w.attn_norm, g_.rms_eps, DE, 1, ds_.act, nullptr, stream_);
             wg::Call c;
             c.fmt = wg::Format::F8;

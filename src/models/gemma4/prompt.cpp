@@ -372,6 +372,11 @@ void PromptPath::layers(int rows, int64_t pos0, bool span, const std::vector<Seg
         const LayerWeights& w = m.layer(l);
         const LayerShape& s = w.sh;
         const int64_t qd = (int64_t) s.n_head * s.hd, kd = (int64_t) s.n_kv * s.hd;
+        // the dense tier: stream this layer's tiered mats into the arena before their direct reads (the decode
+        // windows do the same in Session::tier_load)
+        m.tier_stage(w.q, st);
+        m.tier_stage(w.k, st);
+        if (!s.one) m.tier_stage(w.v, st);
         // attention
         fp8::rms_norm_quantize(x_, w.attn_norm, eps, rows, E, act_, nullptr, st);
         const fp8::Segment qkv[3] = {{w.q.w, w.q.rows, w.q.scale, q_, qd}, {w.k.w, w.k.rows, w.k.scale, k_, kd},
@@ -398,6 +403,7 @@ void PromptPath::layers(int rows, int64_t pos0, bool span, const std::vector<Seg
         a.out = q_;   // the projections are spent
         attn_prompt(a, rows, st);
         fp8::quantize(q_, rows, qd, qd, act_, st);
+        m.tier_stage(w.o, st);
         fp8::gemm(w.o.w, E, qd, w.o.scale, act_, rows, tmp_, E, fp8::Epilogue::Store, st);
         add_norm(x_, tmp_, w.post_attn, eps, rows, E, st);
         FfnEnd fe;
@@ -454,6 +460,8 @@ void PromptPath::layers(int rows, int64_t pos0, bool span, const std::vector<Seg
         // the dense MLP runs concurrently on st while routed MoE executes on moe_
         if (m.mlp_nvfp4()) {
             fp4d::rms_norm_quantize(x_, w.ffn_norm, eps, rows, E, a4m_, gsm_, nullptr, st);
+            m.tier_stage(w.gate, st);
+            m.tier_stage(w.up, st);
             fp4d::product(w.gate.w, w.gate.scale, F, E, a4m_, gsm_, rows, g_, F, false, st);
             fp4d::product(w.up.w, w.up.scale, F, E, a4m_, gsm_, rows, u_, F, false, st);
             if (gelu_quantize_fits(F, true)) {   // both products have read a4m_ and gsm_
@@ -462,9 +470,12 @@ void PromptPath::layers(int rows, int64_t pos0, bool span, const std::vector<Seg
                 gelu_mul(g_, u_, rows, g.n_ff, F, F, g_, st);
                 fp4d::quantize(g_, rows, F, F, a4m_, gsm_, st);
             }
+            m.tier_stage(w.down, st);
             fp4d::product(w.down.w, w.down.scale, E, F, a4m_, gsm_, rows, mlp_, E, false, st);
         } else {
             fp8::rms_norm_quantize(x_, w.ffn_norm, eps, rows, E, act_, nullptr, st);
+            m.tier_stage(w.gate, st);
+            m.tier_stage(w.up, st);
             const fp8::Segment gu[2] = {{w.gate.w, w.gate.rows, w.gate.scale, g_, F}, {w.up.w, w.up.rows, w.up.scale, u_, F}};
             fp8::gemm_segmented(gu, 2, E, act_, rows, fp8::Epilogue::Store, st);
             if (gelu_quantize_fits(F, false)) {   // the product has read act_
@@ -473,10 +484,16 @@ void PromptPath::layers(int rows, int64_t pos0, bool span, const std::vector<Seg
                 gelu_mul(g_, u_, rows, g.n_ff, F, F, g_, st);
                 fp8::quantize(g_, rows, F, F, act_, st);
             }
+            m.tier_stage(w.down, st);
             fp8::gemm(w.down.w, E, F, w.down.scale, act_, rows, mlp_, E, fp8::Epilogue::Store, st);
         }
         if (g.moe()) cudaStreamWaitEvent(st, join_ev_, 0);
         ffn_end(fe, rows, E, st);
+        if (l == 0 && m.prompt_stage()) {   // the acceptance invariant: a prefill chunk leaves stage evidence (see BASALT_EXP_PROMPT_STAGE)
+            cudaStreamSynchronize(st);
+            basalt::log::info("basalt", "prompt_stage: rows=%d pos0=%lld l0.act %016llx", rows, (long long) pos0,
+                              (unsigned long long) m.hash_device(x_, (size_t) rows * E * 4));
+        }
         if (paced && (l % kSlice == kSlice - 1 || l + 1 == g.n_layers)) cudaEventRecord(pace_[(l / kSlice) % 2], st);
     }
 }
