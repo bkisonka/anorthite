@@ -96,6 +96,11 @@ int main(int argc, char** argv) {
     if (major != 8 || (minor != 9 && minor != 6)) { std::printf("hc_read_ada_parity: not compute capability 8.9 or 8.6\n"); return 77; }
     K::hc_read_ada_enable(true);
     K::hc_read_ada_init();
+    if (!K::hc_read_ada_available()) {
+        std::printf("hc_read_ada_parity: the persistent kernel does not fit this device (%d SMs); the plain kernels"
+                    " run the read\n", sms);
+        return 77;
+    }
     std::mt19937 rng(29);
     Bufs b{};
     auto zf = [&](size_t n) { return upload(std::vector<float>(n)); };

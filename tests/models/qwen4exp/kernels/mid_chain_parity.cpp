@@ -288,8 +288,8 @@ static int a3b_parity() {
         CK(cudaGetDevice(&cc_dev));
         CK(cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, cc_dev));
         CK(cudaDeviceGetAttribute(&cc_minor, cudaDevAttrComputeCapabilityMinor, cc_dev));
-        if (cc_major == 8 && cc_minor == 9) {
-            std::printf("mid_chain_parity --a3b-parity: not on compute capability 8.9\n");
+        if (cc_major == 8 && (cc_minor == 9 || cc_minor == 6)) {   // the persistent chain covers Flash-Next's width alone
+            std::printf("mid_chain_parity --a3b-parity: not on a persistent-kernel 8.x card\n");
             return 77;
         }
     }

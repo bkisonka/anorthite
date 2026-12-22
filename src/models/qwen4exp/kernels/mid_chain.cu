@@ -809,7 +809,10 @@ void mid_ada(const MidChainArgs& a, void* stream);
 
 void MID_FN(mid_chain_init)() {
 #ifndef MID_VARIANT
-    if (mid_ada_device()) { mid_ada_init(); return; }
+    if (mid_ada_device()) {
+        mid_ada_init();
+        if (mid_ada_device()) return;   // the persistent kernel initialised; otherwise the generic kernels run below
+    }
     mid_chain_init_a3b();
 #endif
     MidDev& d = mid_dev();

@@ -1,4 +1,4 @@
-// include/basalt/models/qwen4exp/kernels/hc_fused_ada.hpp - the one-kernel hyper-connection read on compute capability 8.9.
+// include/basalt/models/qwen4exp/kernels/hc_fused_ada.hpp - the one-kernel hyper-connection read on compute capability 8.9 or 8.6.
 //
 // hc_fused's read with cooperative async copies where that one uses tensor copies, for the draft graphs.  Its bits are
 // fused_gr_read_multi's.  It shares hc_fused's arguments and 8-bit copies.

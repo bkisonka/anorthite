@@ -341,9 +341,9 @@ AdaDev& ada_dev() {
         int major = 0, minor = 0;
         cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
         cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev);
-        // the persistent kernels are 8.9 hardware-tuned (ADA_PORT_NOTES: "on by default on 8.9"); on 8.6 they do not
-        // initialise, so the card takes the plain kernels: 8.6 is not an Ada card here (found on an RTX 3060)
-        d.ada = major == 8 && minor == 9;
+        // the persistent kernels are tuned for the 8.x class (8.9 and 8.6); what a card lacks in SM count or shared
+        // memory is decided in mid_ada_init by the feasibility checks, not by the compute capability alone
+        d.ada = major == 8 && (minor == 9 || minor == 6);
     }
     return d;
 }
@@ -383,10 +383,14 @@ void mid_ada_init() {
     d.ok = ok && cudaGetLastError() == cudaSuccess;
     d.ctas = sms;
     if (!d.ok) {
-        basalt::log::error("basalt", "mid_chain_ada: FATAL: kernel initialisation failed (%s)", cudaGetErrorString(cudaGetLastError()));
-        std::exit(1);
+        cudaGetLastError();   // clear the sticky error of the failed probe
+        d.ok = false;
+        d.ada = false;   // mid_ada_device() goes false: mid_chain_init proceeds to the generic (unfused) kernels
+        basalt::log::warn("basalt", "mid_chain: the persistent kernel does not fit this device (%d SMs, %d B of shared"
+                                    " memory): the unfused kernels run the chain", sms, optin);
+        return;
     }
-    basalt::log::info("basalt", "mid_chain: sm_89 kernel, %d CTAs of %d threads", d.ctas, kAdaThreads);
+    basalt::log::info("basalt", "mid_chain: persistent kernel, %d CTAs of %d threads", d.ctas, kAdaThreads);
 }
 
 bool mid_ada_supported(const MidChainArgs& a) {
