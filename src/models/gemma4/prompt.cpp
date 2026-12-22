@@ -80,10 +80,16 @@ void PromptPath::layout(Carve& c, const Geometry& g, int64_t F, bool mlp_nvfp4, 
     if (!g.moe()) return;
     const size_t NE = (size_t) g.n_expert, P = C * (size_t) g.n_used, Fe = (size_t) g.n_ff_exp;
     tabs_ = c.take<unsigned long long>((size_t) g.n_layers * NE);
-    if (mmq_experts) {   // the MMQ products' per-expert pointers: the same blobs at their up rows, down rows, tail
-        tab_up_ = c.take<unsigned long long>((size_t) g.n_layers * NE);
-        tab_dn_ = c.take<unsigned long long>((size_t) g.n_layers * NE);
+    if (mmq_experts) {   // the MMQ experts gathered into padded slots (a 704-wide down matrix's product reads past the
+    // matrix: the slots' zeroed pads absorb the over-read), their scale tails in place, and the pairs' q8_1 activations
+        mmq_gub_ = mmq::gu_slot_bytes(kTypeNvfp4, kTypeNvfp4, Fe, E);
+        mmq_db_ = mmq::matrix_bytes(kTypeNvfp4, E, Fe);
+        mmq_gu_ = c.take<uint8_t>((size_t) NE * mmq_gub_ + 4096);
+        mmq_d_ = c.take<uint8_t>((size_t) NE * mmq_db_ + 4096);
         tab_tail_ = c.take<unsigned long long>((size_t) g.n_layers * NE);
+        gue_ = c.take<float>(P * 2 * Fe);
+        xqe_ = c.take<uint8_t>(mmq::q8_bytes(P, E));
+        hq_ = c.take<uint8_t>(mmq::q8_bytes(P, Fe));
     }
     rlog_ = c.take<float>(C * NE), rw_ = c.take<float>(P), ids_ = c.take<int32_t>(P);
     bounds_ = c.take<int32_t>(NE + 1), tile_off_ = c.take<int32_t>(NE + 1), blk_off_ = c.take<int32_t>(NE + 1);
@@ -173,6 +179,10 @@ bool PromptPath::unpark(std::string& err) {
     }
     c = Carve{static_cast<uint8_t*>(base_)};
     layout(c, m.geo(), m.n_ff_pad(), m.mlp_nvfp4(), m.context(), m.kv_type(), m.mxfp8_experts(), m.mmq_experts());
+    if (mmq_gu_) {   // the slots' pads stay zero for the model's life: a product's last tile reads into them
+        cudaMemset(mmq_gu_, 0, mmq_gub_ * (size_t) m.geo().n_expert + 4096);
+        cudaMemset(mmq_d_, 0, mmq_db_ * (size_t) m.geo().n_expert + 4096);
+    }
     if (h16_) cudaMemset(h16_, 0, (size_t) kChunk * m.geo().n_used * ((m.geo().n_ff_exp + 127) / 128 * 128) * 2);   // the pad columns stay zero
     return true;
 }
@@ -283,26 +293,21 @@ bool PromptPath::begin(cudaStream_t st, std::string& err) {
             ram_[(size_t) l].push_back({k++, tier->host_blob(l, e), m.layer(l).blob_bytes});
         }
     }
-    if (m.mmq_experts()) {   // the same blobs at their up rows, down rows and scale tail: the MMQ products' pointers
-        std::vector<unsigned long long> up(tab.size()), dn(tab.size()), tl(tab.size());
+    if (m.mmq_experts()) {   // the blobs' scale tails in place for the products' scale step, and the placement on the
+        // host for the gather's blob pointers (a pack may mix expert types across layers: each layer its own layout)
+        std::vector<unsigned long long> tl(tab.size());
         for (int l = 0; l < g.n_layers; ++l) {
-            // a layer's own layout (a pack may mix expert types across layers; a dense layer's entries are unused)
             const basalt::kernels::NativeExpertLayout L = basalt::kernels::native_expert_layout(
                 m.layer(l).gu_type, m.layer(l).d_type, g.n_embd, g.n_ff_exp);
-            for (int e = 0; e < NE; ++e) {
-                const size_t i = (size_t) l * NE + e;
-                up[i] = tab[i] + L.up_off;
-                dn[i] = tab[i] + L.down_off;
-                tl[i] = tab[i] + L.bytes - 16;
-            }
+            for (int e = 0; e < NE; ++e) tl[(size_t) l * NE + e] = tab[(size_t) l * NE + e] + L.bytes - 16;
         }
-        if (cudaMemcpyAsync(tab_up_, up.data(), up.size() * 8, cudaMemcpyHostToDevice, st) != cudaSuccess ||
-            cudaMemcpyAsync(tab_dn_, dn.data(), dn.size() * 8, cudaMemcpyHostToDevice, st) != cudaSuccess ||
-            cudaMemcpyAsync(tab_tail_, tl.data(), tl.size() * 8, cudaMemcpyHostToDevice, st) != cudaSuccess) {
+        if (cudaMemcpyAsync(tab_tail_, tl.data(), tl.size() * 8, cudaMemcpyHostToDevice, st) != cudaSuccess ||
+            cudaStreamSynchronize(st) != cudaSuccess) {
             cudaGetLastError();
             err = "cannot write the prompt's expert tables";
             return false;
         }
+        tab_host_ = std::move(tab);
     }
     if (cudaMemcpyAsync(tabs_, tab.data(), tab.size() * sizeof(unsigned long long), cudaMemcpyHostToDevice, st) != cudaSuccess ||
         cudaStreamSynchronize(st) != cudaSuccess) {
@@ -316,6 +321,7 @@ bool PromptPath::begin(cudaStream_t st, std::string& err) {
 void PromptPath::end() {
     if (!began_) return;
     began_ = false;
+    tab_host_.clear();
     if (staging_) {
         cudaStreamSynchronize(copy_);
         cudaFree(staging_);
@@ -475,32 +481,39 @@ void PromptPath::layers(int rows, int64_t pos0, bool span, const std::vector<Seg
                 dn.act = mxh_, dn.act_rows = P, dn.dst_f16 = nullptr, dn.dst = ex_, dn.dst_ids = dst_, dn.ld_dst = E;
                 mx8::run(dn, moe_);
             } else if (m.mmq_experts()) {   // NVFP4 without the FP4 tensor cores: the MMQ kernels (W4A8, the integer
-                // per-16-scale dots every architecture runs).  The blob's 16-byte scale tail {s_gate, s_up, s_down, 0}
-                // is applied between the products (the FP4 path folds it into its epilogue), the gate's GELU is the
-                // model's own kernel; the same kernels on every card, so the rows are one arch's bits.
+                // per-16-scale dots every architecture runs).  The layer's experts are gathered into padded slots
+                // first (the 704-wide down matrix's product reads past the matrix; the blobs' next bytes are no place
+                // for that read), then two products with the blob's 16-byte scale tail {s_gate, s_up, s_down, 0}
+                // applied between them (the FP4 path folds the tail into its epilogue) and the gate's GELU taken by
+                // the model's own kernel.  The same kernels on every card, so the rows are one arch's bits.
                 mmq::quantize(xn_, tok_, xqe_, kTypeNvfp4, E, E, P, moe_);
+                const uint8_t* const* layer_blobs = reinterpret_cast<const uint8_t* const*>(tab_host_.data() + (size_t) l * NE);
+                for (int g0 = 0; g0 < (int) NE; g0 += mmq::kGatherGroupMax) {
+                    const int ngx = std::min((int) NE - g0, mmq::kGatherGroupMax);
+                    mmq::GatherGroup gg;
+                    for (int q = 0; q < ngx; ++q) gg.blob[q] = layer_blobs[g0 + q];
+                    gg.n = ngx;
+                    mmq::gather_native_group(gg, L.up_off, L.up_off, L.down_off, L.bytes - L.down_off,
+                                             mmq_gu_ + (size_t) g0 * mmq_gub_, mmq_gub_,
+                                             mmq_d_ + (size_t) g0 * mmq_db_, mmq_db_, moe_);
+                    cudaMemsetAsync(mmq_gu_ + (size_t) (g0 + ngx) * mmq_gub_, 0, 4096, moe_);
+                    cudaMemsetAsync(mmq_d_ + (size_t) (g0 + ngx) * mmq_db_, 0, 4096, moe_);
+                }
                 mmq::Product gu;
-                gu.w_ptrs = reinterpret_cast<const void* const*>(tabs_ + (size_t) l * NE);
-                gu.type = kTypeNvfp4, gu.w_rows = Fe, gu.w_cols = E, gu.n = NE;
-                gu.xq = xqe_, gu.bounds = bounds_, gu.ids = dst_, gu.total_rows = P, gu.max_rows = P;
+                gu.w = mmq_gu_, gu.type = kTypeNvfp4, gu.w_rows = 2 * Fe, gu.w_cols = E, gu.expert_bytes = mmq_gub_;
+                gu.n = NE, gu.xq = xqe_, gu.bounds = bounds_, gu.ids = dst_, gu.total_rows = P, gu.max_rows = P;
                 gu.dst = gue_, gu.ld_dst = 2 * Fe;
                 if (!mmq_ctx_) mmq_ctx_ = std::make_unique<mmq::Context>();
                 mmq_ctx_->run(gu, moe_);
-                gu.w_ptrs = reinterpret_cast<const void* const*>(tab_up_ + (size_t) l * NE);
-                gu.dst = gue_ + Fe;
-                mmq_ctx_->run(gu, moe_);
-                scale_expert_tails(gue_, P, 2 * Fe, (int) Fe,
-                                   reinterpret_cast<const uint8_t* const*>(tab_tail_ + (size_t) l * NE), exp_, 0, moe_);
-                scale_expert_tails(gue_ + Fe, P, 2 * Fe, (int) Fe,
-                                   reinterpret_cast<const uint8_t* const*>(tab_tail_ + (size_t) l * NE), exp_, 1, moe_);
+                const uint8_t* const* tails = reinterpret_cast<const uint8_t* const*>(tab_tail_ + (size_t) l * NE);
+                scale_expert_tails(gue_, P, 2 * Fe, (int) Fe, tails, exp_, 0, moe_);
+                scale_expert_tails(gue_ + Fe, P, 2 * Fe, (int) Fe, tails, exp_, 1, moe_);
                 gelu_mul(gue_, gue_ + Fe, (int) P, (int) Fe, 2 * Fe, 2 * Fe, h_, moe_);
-                scale_expert_tails(h_, P, Fe, (int) Fe,
-                                   reinterpret_cast<const uint8_t* const*>(tab_tail_ + (size_t) l * NE), exp_, 2, moe_);
+                scale_expert_tails(h_, P, Fe, (int) Fe, tails, exp_, 2, moe_);
                 mmq::quantize(h_, nullptr, hq_, kTypeNvfp4, Fe, Fe, P, moe_);
                 mmq::Product dn;
-                dn.w_ptrs = reinterpret_cast<const void* const*>(tab_dn_ + (size_t) l * NE);
-                dn.type = kTypeNvfp4, dn.w_rows = E, dn.w_cols = Fe, dn.n = NE;
-                dn.xq = hq_, dn.bounds = bounds_, dn.ids = dst_, dn.total_rows = P, dn.max_rows = P;
+                dn.w = mmq_d_, dn.type = kTypeNvfp4, dn.w_rows = E, dn.w_cols = Fe, dn.expert_bytes = mmq_db_;
+                dn.n = NE, dn.xq = hq_, dn.bounds = bounds_, dn.ids = dst_, dn.total_rows = P, dn.max_rows = P;
                 dn.dst = ex_, dn.ld_dst = E;
                 mmq_ctx_->run(dn, moe_);
             } else {   // NVFP4

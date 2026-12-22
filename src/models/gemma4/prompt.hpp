@@ -96,9 +96,10 @@ private:
     void* planes_ = nullptr;
     size_t plane_bytes_ = 0;
     unsigned long long* tabs_ = nullptr;    // [layer][n_expert] each expert's blob for the products: its card slot or its staging
-    unsigned long long *tab_up_ = nullptr, *tab_dn_ = nullptr, *tab_tail_ = nullptr;
-    // [layer][n_expert] the same blobs at their up rows, down rows and 16-byte scale tail: the MMQ experts' products
-    // read in place through per-expert pointers (the card slot or the staging of tabs_)
+    unsigned long long* tab_tail_ = nullptr;  // [layer][n_expert] the blobs' 16-byte scale tails (the products' scales)
+    std::vector<unsigned long long> tab_host_;  // the placement tabs_ holds, on the host: the gather's blob pointers
+    uint8_t *mmq_gu_ = nullptr, *mmq_d_ = nullptr;  // the experts gathered into padded slots (MMQ reads past a 704-wide
+    size_t mmq_gub_ = 0, mmq_db_ = 0;               // down matrix: the slots' zeroed pads absorb the over-read)
     float* gue_ = nullptr;                  // the experts' gate and up products [C k][2 n_ff_exp]
     void *xqe_ = nullptr, *hq_ = nullptr;   // their q8_1 activations: the chunk's rows of E, the products' H of n_ff_exp
     std::unique_ptr<basalt::prefill::mmq::Context> mmq_ctx_;  // MMQ's launch context (its scratch pool), one for the prompt path

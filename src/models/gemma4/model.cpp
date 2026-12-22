@@ -50,11 +50,11 @@ bool nvfp4_mmq(int64_t n_embd, int64_t n_ff_exp, int device) {
     if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) != cudaSuccess) (void) cudaGetLastError();
     if (major >= 12) return false;
     namespace mmq = basalt::prefill::mmq;
-    if (!mmq::built() || !mmq::supported(kTypeNvfp4) || !mmq::fits(kTypeNvfp4, n_ff_exp) || !mmq::fits(kTypeNvfp4, n_embd) ||
-        mmq::read_past_bytes(kTypeNvfp4, n_embd) != 0 || mmq::read_past_bytes(kTypeNvfp4, n_ff_exp) != 0)
+    // the gathers' blobs hold whole matrices: MMQ's tile reads past a matrix only when its width misses a 256-value
+    // tile, and the gathered slots' zeroed pads absorb that read — in place only the width's own over-read mattered
+    if (!mmq::built() || !mmq::supported(kTypeNvfp4) || !mmq::fits(kTypeNvfp4, n_ff_exp) || !mmq::fits(kTypeNvfp4, n_embd))
         return false;
-    const basalt::kernels::NativeExpertLayout L = basalt::kernels::native_expert_layout(kTypeNvfp4, kTypeNvfp4, n_embd, n_ff_exp);
-    return L.up_off % 16 == 0 && L.down_off % 16 == 0 && L.bytes % 16 == 0;
+    return true;
 }
 // what each session needs beside its caches (its graphs and staging), and what the card keeps free for the kernels'
 // modules and the driver
