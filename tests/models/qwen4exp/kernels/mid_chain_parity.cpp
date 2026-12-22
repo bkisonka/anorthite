@@ -114,6 +114,9 @@ struct Bufs {
 int ada_main(int iters) {
     K::mid_chain_ada_enable(true, false);
     K::mid_chain_init();
+    int dev = 0, sms = 0;
+    CK(cudaGetDevice(&dev));
+    CK(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev));
     std::mt19937 rng(23);
     auto zf = [&](size_t n) { return upload(std::vector<float>(n)); };
     float* x = upload(randn((size_t) TM * N, 1.f, rng));
@@ -199,7 +202,12 @@ int ada_main(int iters) {
     for (const bool zd : {false, true}) for (const int gr : {0, 64, 20}) for (const AL& w : layers) {
         K::mid_chain_ada_enable(true, zd);
         grid = gr;
-        if (!K::mid_chain_supported(margs(w, 1))) { std::printf("sm_89 grid %d types %d: not supported\n", gr, w.t); ++bad; continue; }
+        if (!K::mid_chain_supported(margs(w, 1))) {
+            if (gr > sms)   // a forced grid wider than the card is honestly refused: the kernel needs every CTA resident
+                std::printf("sm_89 grid %d types %d: not supported (the grid needs %d CTAs, the card has %d SMs)\n", gr, w.t, gr, sms);
+            else { std::printf("sm_89 grid %d types %d: not supported\n", gr, w.t); ++bad; }
+            continue;
+        }
         size_t tot = 0;
         std::vector<size_t> perk(9, 0);
         for (int T = 1; T <= TM; ++T) {
