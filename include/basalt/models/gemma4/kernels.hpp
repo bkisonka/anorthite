@@ -174,6 +174,11 @@ void gelu_quantize(const float* g, const float* u, int rows, int n, int64_t ld, 
 /// Whether the prompt path takes gelu_quantize for rows of `ld` values (`fp4`: into FP4 rows, else FP8): a width that gives
 /// each thread of a row's block one to three runs of 16 values. A narrow MLP beside experts keeps the two kernels.
 bool gelu_quantize_fits(int64_t ld, bool fp4);
+/// dst[row * ld + col] *= the expert's tail scale (tails[exp_of[row]]'s float `component`) for every row of a product:
+/// the MMQ experts' products are plain, so the blob's 16-byte scale tail {s_gate, s_up, s_down, 0} is applied between
+/// them (the FP4 tensor-core path folds it into its epilogue).
+void scale_expert_tails(float* dst, int64_t rows, int64_t ld, int cols, const uint8_t* const* tails,
+                        const int32_t* exp_of, int component, void* stream);
 /// gelu_mul into the next product's bf16 rows (window_gemm.hpp) [rows][ld].
 void gelu_pack(const float* g, const float* u, int rows, int n, int64_t ld_gu, int64_t ld, void* act, void* stream);
 /// The experts' inputs: xr[r] = rms(x[r]) (unweighted: the router's), xq the q8_1 blocks (36 bytes, 32 values each) of

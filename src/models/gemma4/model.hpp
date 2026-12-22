@@ -95,6 +95,7 @@ public:
     const Pack& pack() const { return pack_; }
     const Geometry& geo() const { return pack_.geo; }
     bool mxfp8_experts() const { return mxfp8_experts_; }   ///< some layer's experts are MXFP8
+    bool mmq_experts() const { return mmq_experts_; }      ///< the NVFP4 experts' prompts read through the MMQ kernels
     const LayerWeights& layer(int l) const { return layers_[(size_t) l]; }
     const uint16_t* embedding() const { return embd_dev_; }   ///< BF16 [n_vocab][n_embd], mapped host memory or VRAM fallback
     const Mat& head() const { return head_; }               ///< rows n_vocab, a scale per row
@@ -160,6 +161,7 @@ public:
 
 private:
     bool mxfp8_experts_ = false;
+    bool mmq_experts_ = false;              ///< NVFP4 experts whose prompts read through the MMQ kernels
     // [vision] the image encoder's lender: the prompt path's buffers go back to the driver while pictures are read
     bool lend_room(uint64_t bytes, std::string& err);
     void refill();
@@ -233,7 +235,8 @@ bool pool_cells(const Geometry& g, KvType kv, std::vector<uint64_t>& full, std::
 /// The device bytes the start's attach allocates for `sessions` slots beside the pool, one allocation each as they are made:
 /// the forward's scratch and the prompt path's buffers the first session makes, and every session's own buffers (the
 /// drafter's chain with `drafter`, the picks, the logprobs' rows). The attach-time KV check's input in --gpu-plan.
-uint64_t attach_bytes(const Pack& pack, int64_t n_ff_pad, bool mlp_nvfp4, int64_t context, KvType kv, bool mxfp8, bool drafter, int sessions);
+uint64_t attach_bytes(const Pack& pack, int64_t n_ff_pad, bool mlp_nvfp4, int64_t context, KvType kv, bool mxfp8,
+                     bool mmq_experts, bool drafter, int sessions);
 /// With the KV pool: a session's fixed region of it (its logits, the drafter's taps), mapped while it holds a conversation.
 uint64_t pool_fixed_bytes(const Geometry& g, bool drafter);
 /// The KV floor (--kv-pool full|N, core::KvFloorShape) from the pack and the flags alone, the one the start holds and

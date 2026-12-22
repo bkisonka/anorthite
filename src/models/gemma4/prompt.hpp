@@ -11,8 +11,11 @@
 #pragma once
 
 #include "basalt/models/gemma4/kernels.hpp"
+#include "basalt/prefill/moe_mmq.hpp"
 
 #include <cuda_runtime.h>
+
+#include <memory>
 
 #include <cstdint>
 #include <string>
@@ -40,7 +43,8 @@ public:
     void end();
     /// The device bytes init takes for a model of geometry `g`, MLP width `n_ff_pad` (NVFP4 or FP8), `context` positions and
     /// caches of `kv`; `mxfp8`: some layer's experts are MXFP8 (their buffers are carved too).
-    static uint64_t bytes(const Geometry& g, int64_t n_ff_pad, bool mlp_nvfp4, int64_t context, KvType kv, bool mxfp8);
+    static uint64_t bytes(const Geometry& g, int64_t n_ff_pad, bool mlp_nvfp4, int64_t context, KvType kv, bool mxfp8,
+                           bool mmq_experts);
     /// One chunk: `rows` (at most kChunk) tokens at positions pos0.. through every layer, their keys and values written to
     /// `caches` ([layer]); no head. Queued on `st`; `tokens` are host memory, staged before the call returns. `paced`: decode
     /// windows run beside it (PrefillRequest::beside): its layers go out a slice at a time against the step budget
@@ -58,7 +62,8 @@ private:
     // the layers over the chunk's rows in x_, the positions staged
     void layers(int rows, int64_t pos0, bool span, const std::vector<SegKv>& caches, cudaStream_t st, bool paced = false);
     struct Carve;
-    void layout(Carve& c, const Geometry& g, int64_t n_ff_pad, bool mlp_nvfp4, int64_t context, KvType kv, bool mxfp8);
+    void layout(Carve& c, const Geometry& g, int64_t n_ff_pad, bool mlp_nvfp4, int64_t context, KvType kv, bool mxfp8,
+                bool mmq_experts);
     // layer l's RAM experts into staging buffer l % 2, once the layer that read it last is done
     void issue(int l, cudaStream_t st);
     void check_staging(cudaError_t status, const char* operation, cudaStream_t st);
@@ -91,6 +96,12 @@ private:
     void* planes_ = nullptr;
     size_t plane_bytes_ = 0;
     unsigned long long* tabs_ = nullptr;    // [layer][n_expert] each expert's blob for the products: its card slot or its staging
+    unsigned long long *tab_up_ = nullptr, *tab_dn_ = nullptr, *tab_tail_ = nullptr;
+    // [layer][n_expert] the same blobs at their up rows, down rows and 16-byte scale tail: the MMQ experts' products
+    // read in place through per-expert pointers (the card slot or the staging of tabs_)
+    float* gue_ = nullptr;                  // the experts' gate and up products [C k][2 n_ff_exp]
+    void *xqe_ = nullptr, *hq_ = nullptr;   // their q8_1 activations: the chunk's rows of E, the products' H of n_ff_exp
+    std::unique_ptr<basalt::prefill::mmq::Context> mmq_ctx_;  // MMQ's launch context (its scratch pool), one for the prompt path
     // the staging of the experts off the card (begin .. end): two buffers of the most a layer has, a copy stream, and per
     // layer its RAM experts (staging index, host blob, bytes)
     struct Staged {

@@ -398,6 +398,22 @@ void gelu_quantize(const float* g, const float* u, int rows, int n, int64_t ld, 
     check("gelu_quantize");
 }
 
+__global__ void scale_expert_tails_kernel(float* dst, int64_t ld, int cols, const uint8_t* const* tails,
+                                          const int32_t* exp_of, int comp) {
+    const int64_t row = blockIdx.x;
+    const int col = (int) (blockIdx.y * kThreads + threadIdx.x);
+    if (col >= cols) return;
+    dst[row * ld + col] *= reinterpret_cast<const float*>(tails[exp_of[row]])[comp];
+}
+
+void scale_expert_tails(float* dst, int64_t rows, int64_t ld, int cols, const uint8_t* const* tails,
+                        const int32_t* exp_of, int component, void* stream) {
+    if (rows <= 0 || cols <= 0) return;
+    const dim3 grid((unsigned) rows, (unsigned) ((cols + kThreads - 1) / kThreads));
+    bk::launch_pdl(scale_expert_tails_kernel, grid, dim3(kThreads), 0, (cudaStream_t) stream, dst, ld, cols, tails,
+                   exp_of, component);
+    check("scale_expert_tails");
+}
 void ffn_end(const FfnEnd& f, int rows, int width, void* stream) {
     if (rows <= 0) return;
     const size_t smem = (size_t) 2 * width * sizeof(float);

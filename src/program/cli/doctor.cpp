@@ -52,8 +52,9 @@ Finding check_driver(int driver_cuda, const std::string& driver_name, int need_m
 }
 
 Finding check_gpus(const std::vector<DoctorCard>& cards, bool known, int build_cc, bool ada, bool ampere) {
-    const std::string need = cc_text(build_cc / 10, build_cc % 10) + (ada ? " or 8.9" : "") +
-                             (ampere ? " or 8.6" : "");
+    const bool older = ada || ampere;
+    const std::string need = cc_text(build_cc / 10, build_cc % 10) +
+                             (ada && ampere ? ", 8.9 or 8.6" : ada ? " or 8.9" : ampere ? " or 8.6" : "");
     if (!known)
         return {true, "the NVIDIA management library (NVML) did not load, so the GPUs cannot be listed: reinstall the "
                       "NVIDIA driver from " + std::string(kDriverUrl)};
@@ -72,7 +73,7 @@ Finding check_gpus(const std::vector<DoctorCard>& cards, bool known, int build_c
     }
     if (cards.empty())
         return {true, "no GPU is visible (CUDA_VISIBLE_DEVICES may hide them): Basalt needs " +
-                          std::string(ada || ampere ? "a GPU" : "a Blackwell GPU") + " of compute capability " + need};
+                          std::string(older ? "a GPU" : "a Blackwell GPU") + " of compute capability " + need};
     if (!usable) {
         std::string older;
         if (ada) older += " or an Ada (RTX 40-series)";

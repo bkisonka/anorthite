@@ -75,7 +75,8 @@ void lay_own(Drafts& ds, int32_t*& pick, float*& lp, const Geometry& g, const Dr
 
 }  // namespace
 
-uint64_t attach_bytes(const Pack& pack, int64_t n_ff_pad, bool mlp_nvfp4, int64_t context, KvType kv, bool mxfp8, bool drafter, int sessions) {
+uint64_t attach_bytes(const Pack& pack, int64_t n_ff_pad, bool mlp_nvfp4, int64_t context, KvType kv, bool mxfp8,
+                     bool mmq_experts, bool drafter, int sessions) {
     const Geometry& g = pack.geo;
     uint64_t sum = 0;
     alignas(16) static uint8_t mark[16];
@@ -88,7 +89,7 @@ uint64_t attach_bytes(const Pack& pack, int64_t n_ff_pad, bool mlp_nvfp4, int64_
         lay_shared(s, g, n_ff_pad, mlp_nvfp4, window_rows(sessions, true), sessions > 1, count);
         if (sessions > 1) lay_shared(s, g, n_ff_pad, mlp_nvfp4, kRows, false, count);   // the side scratch
     }
-    sum += core::cuda_malloc_bytes(PromptPath::bytes(g, n_ff_pad, mlp_nvfp4, context, kv, mxfp8));
+    sum += core::cuda_malloc_bytes(PromptPath::bytes(g, n_ff_pad, mlp_nvfp4, context, kv, mxfp8, mmq_experts));
     DraftWidths d;
     if (drafter) {
         const DrafterGeometry& dg = g.drafter;

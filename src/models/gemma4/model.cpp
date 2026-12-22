@@ -18,6 +18,7 @@
 #include "basalt/core/mapped_table.hpp"
 #include "basalt/core/start_refusal.hpp"
 #include "basalt/kernels/iq_kernels.hpp"
+#include "basalt/prefill/moe_mmq.hpp"
 #include "basalt/kernels/nvfp4_planes.hpp"
 #include "basalt/log.hpp"
 #include "basalt/platform/file.hpp"
@@ -40,6 +41,21 @@ constexpr int kTypeBF16 = 30;
 constexpr int kTypeNvfp4 = 40;
 constexpr int kTypeF8 = 44;
 constexpr int kTypeNvfp4Planes = 45;
+
+// whether this card reads an NVFP4 expert's prompt through the MMQ kernels (no FP4 tensor cores of 12.x): the pack's
+// blocks must fit the MMQ tiles and be read in place (rows are whole 256-value tiles, so no product reads past a
+// matrix; the layouts' offsets stay 16-byte aligned)
+bool nvfp4_mmq(int64_t n_embd, int64_t n_ff_exp, int device) {
+    int major = 0;
+    if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device) != cudaSuccess) (void) cudaGetLastError();
+    if (major >= 12) return false;
+    namespace mmq = basalt::prefill::mmq;
+    if (!mmq::built() || !mmq::supported(kTypeNvfp4) || !mmq::fits(kTypeNvfp4, n_ff_exp) || !mmq::fits(kTypeNvfp4, n_embd) ||
+        mmq::read_past_bytes(kTypeNvfp4, n_embd) != 0 || mmq::read_past_bytes(kTypeNvfp4, n_ff_exp) != 0)
+        return false;
+    const basalt::kernels::NativeExpertLayout L = basalt::kernels::native_expert_layout(kTypeNvfp4, kTypeNvfp4, n_embd, n_ff_exp);
+    return L.up_off % 16 == 0 && L.down_off % 16 == 0 && L.bytes % 16 == 0;
+}
 // what each session needs beside its caches (its graphs and staging), and what the card keeps free for the kernels'
 // modules and the driver
 constexpr uint64_t kSessionFixed = 96 * kMiB;
@@ -146,7 +162,8 @@ void mlp_workspace(const Geometry& g, int64_t n_ff_pad, bool mlp_nvfp4, size_t& 
     }
 }
 
-uint64_t shared_bytes(const Geometry& g, int64_t n_ff_pad, bool mlp_nvfp4, int64_t context, KvType kv, bool mxfp8, int sessions) {
+uint64_t shared_bytes(const Geometry& g, int64_t n_ff_pad, bool mlp_nvfp4, int64_t context, KvType kv, bool mxfp8,
+                   bool mmq_experts, int sessions) {
     const uint64_t E = (uint64_t) g.n_embd;
     const uint64_t qmax = (uint64_t) g.n_head * std::max(g.hd_swa, g.hd_full);
     const auto rowbuf = [&](uint64_t R) { return R * (4 * E + 3 * qmax + 3 * (uint64_t) n_ff_pad) * 4; };
@@ -160,7 +177,7 @@ uint64_t shared_bytes(const Geometry& g, int64_t n_ff_pad, bool mlp_nvfp4, int64
     const bool windows = sessions > 1;
     const uint64_t side = windows ? rowbuf(kRows) + experts(kRows) + attn + (ws_p + ws_t) * 4 : 0;
     return rowbuf(R) + experts(R) + attn + side + (ws_p + ws_t) * 4 + (windows ? R * (uint64_t) g.n_vocab * 4 : 0) + 256 * kMiB +
-           PromptPath::bytes(g, n_ff_pad, mlp_nvfp4, context, kv, mxfp8);
+           PromptPath::bytes(g, n_ff_pad, mlp_nvfp4, context, kv, mxfp8, mmq_experts);
 }
 
 Gemma4Model::Gemma4Model() = default;
@@ -475,13 +492,18 @@ model::Result Gemma4Model::plan(const model::LoadRequest& req, core::LoadPlan& r
             return fail("MXFP8 experts need a hidden size that is a multiple of 128 (layer " + std::to_string(l) + ")");
         if (el.blob_bytes != basalt::kernels::native_expert_layout(el.gu_type, el.d_type, E, g.n_ff_exp).bytes)
             return fail("experts.layout: the blobs of layer " + std::to_string(l) + " are not the size of their type");
-        // a prompt reads NVFP4 experts on the FP4 block-scaled tensor cores alone (compute capability 12.x)
+        // a prompt reads NVFP4 experts on the FP4 block-scaled tensor cores (12.x) or through the MMQ kernels (the
+        // integer per-16-scale dots every architecture runs, the pack read in place: the rows are whole 256-value
+        // tiles, so no product reads past a matrix)
         if (el.gu_type == kTypeNvfp4) {
             int major = 0;
-            if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device_) != cudaSuccess) (void) cudaGetLastError();
-            if (major < 12)
+            const bool fp4 = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, device_) == cudaSuccess && major >= 12;
+            const bool mmq = nvfp4_mmq((int64_t) E, (int64_t) g.n_ff_exp, device_);
+            if (!fp4 && !mmq)
                 return fail("layer " + std::to_string(l) + "'s NVFP4 experts read prompts on FP4 tensor cores, which this card "
-                            "lacks; convert the pack with --experts-mxfp8 0-" + std::to_string(g.n_layers - 1));
+                            "lacks, and their blocks do not fit the MMQ kernels; convert the pack with --experts-mxfp8 0-" +
+                            std::to_string(g.n_layers - 1));
+            mmq_experts_ = mmq_experts_ || mmq;
         }
         mxfp8_experts_ = mxfp8_experts_ || el.gu_type == kTypeMxfp8;
         w.gu_type = el.gu_type;
@@ -540,7 +562,7 @@ model::Result Gemma4Model::plan(const model::LoadRequest& req, core::LoadPlan& r
         if (!vis_.stage(pack_.vision, g.n_embd, g.image_cells, err)) return fail("vision: " + err);
         basalt::core::gpu_mem_info(&after, &total);
         vision_modules = std::min<uint64_t>(before > after ? before - after : 0, kCardSpare / 4);
-        const uint64_t region = vis_.region_bytes(), lent = PromptPath::bytes(g, n_ff_pad_, mlp_nvfp4_, want, kv_, mxfp8_experts_);
+        const uint64_t region = vis_.region_bytes(), lent = PromptPath::bytes(g, n_ff_pad_, mlp_nvfp4_, want, kv_, mxfp8_experts_, mmq_experts_);
         vision_room = region > lent ? region - lent : 0;
         vis_.set_lender({[this](uint64_t bytes, std::string& e) { return lend_room(bytes, e); }, [this] { refill(); }});
         basalt::log::info("basalt gemma4", "image encoder: %.2f GiB staged in page-locked RAM (its kernels' %.0f MiB inside the "
@@ -565,7 +587,7 @@ model::Result Gemma4Model::plan(const model::LoadRequest& req, core::LoadPlan& r
     // a session costs nothing idle: the pool holds one of the whole context (the experts' tier takes what that leaves), and
     // with --kv-pool full|N the floor held beside it; the slots past the first are made in attach while the card has room
     pool_spare_ = spare;
-    const uint64_t one_conv = shared_bytes(g, n_ff_pad_, mlp_nvfp4_, want, kv_, mxfp8_experts_, (int) n_sess) + spare + kSessionOwn +
+    const uint64_t one_conv = shared_bytes(g, n_ff_pad_, mlp_nvfp4_, want, kv_, mxfp8_experts_, mmq_experts_, (int) n_sess) + spare + kSessionOwn +
                               (session_bytes(g, want, kv_) - kSessionFixed);
     // --kv-pool full|N: the floor's pages (past the first conversation's, which `one_conv` counts) come before the expert
     // tier, which keeps its least placement beside them; a floor past what the card has left for it is refused with the
@@ -889,10 +911,14 @@ void plan_memory(const model::MemoryAsk& ask, model::MemoryPlan& p) {
     const bool mlp_nvfp4 = down0->type == kTypeNvfp4Planes;
     bool mxfp8 = false;
     for (const ExpertLayer& el : pack.experts) mxfp8 = mxfp8 || el.gu_type == kTypeMxfp8;
+    bool mmq = false;
+    if (int dev = 0; cudaGetDevice(&dev) == cudaSuccess)
+        for (const ExpertLayer& el : pack.experts)
+            mmq = mmq || (el.gu_type == kTypeNvfp4 && nvfp4_mmq((int64_t) g.n_embd, (int64_t) g.n_ff_exp, dev));
     const program::VramReserve reserve = program::resolve_vram_reserve(req.vram_reserve_given, req.vram_reserve_mib, models::kGemma4Reserve.mib, 0);
     c.reserve = (uint64_t) reserve.mib * kMiB;
     const uint64_t n_sess = (uint64_t) std::max(req.sessions, 1);
-    const uint64_t shared = shared_bytes(g, n_ff_pad, mlp_nvfp4, want, kv, mxfp8, (int) n_sess);
+    const uint64_t shared = shared_bytes(g, n_ff_pad, mlp_nvfp4, want, kv, mxfp8, mmq, (int) n_sess);
     const uint64_t conv = kSessionOwn + (session_bytes(g, want, kv) - kSessionFixed);
     uint64_t need = shared + c.reserve + conv;
     c.workspace = shared;
@@ -963,7 +989,8 @@ void plan_memory(const model::MemoryAsk& ask, model::MemoryPlan& p) {
     // the attach-time check (Gemma4Model::attach): the tier and the sessions placed, the pool's budget is what the card has
     // left above the spare (plus lendable expert copies when all experts fit in RAM)
     if (p.why.empty()) {
-        const uint64_t placed = attach_b + (lendable ? stage_keep : c.expert_bytes + (c.workspace - shared)) + c.reserve;
+        const uint64_t placed = attach_bytes(pack, n_ff_pad, mlp_nvfp4, want, kv, mxfp8, mmq, drafter, (int) n_sess) + c.expert_bytes +
+                                (c.workspace - shared) + c.reserve;
         const uint64_t budget = free_b > placed ? free_b - placed : 0;
         const core::KvFloorPlan one{1, want, [&](int64_t q) { return shape.plan.conv(q) + kSessionGraphs; }};
         p.why = core::kv_pool_context_refusal("", one, budget);
