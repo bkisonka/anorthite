@@ -32,13 +32,16 @@ inline bool any_integrated_device() {
 /// cudaMemcpy, whose host-to-device copy has landed when this returns.
 ///
 /// cudaMemcpy from pageable host memory may return once the bytes are staged, before they reach the device (the runtime's
-/// documentation says so). On a discrete card nothing in the engine has been seen to notice. On the integrated GPU it
-/// does, on Windows and on Linux alike: a pageable copy of a table, then a kernel launched on a non-blocking stream,
+/// documentation says so), and it is ordered only against the default stream. On the integrated GPU the race is seen on
+/// tables, on Windows and on Linux alike: a pageable copy of a table, then a kernel launched on a non-blocking stream,
 /// then a copy of one word of that table on the same stream, then that stream synchronized, leaves the OLD word in
 /// some 190 of 200 tries - the first copy lands after the last. Synchronizing the default stream after the pageable
 /// copy makes it land (0 of 200); so does a copy through a stream of its own. A discrete card takes cudaMemcpy alone,
 /// as before; with an integrated GPU in the machine every copy towards a device is followed by that synchronize, which
-/// waits for no non-blocking stream.
+/// waits for no non-blocking stream. On a discrete card the engine's own copies (tables, metadata) land in time and the
+/// race has not been seen in the engine; a kernels parity test saw it with a megabyte-scale copy read by a graph on a
+/// non-blocking stream: anything that needs a large pageable copy landed must synchronize the default stream after it
+/// or copy through the consumer's stream.
 inline cudaError_t device_copy(void* dst, const void* src, size_t count, cudaMemcpyKind kind) {
     const cudaError_t e = cudaMemcpy(dst, src, count, kind);
     if (e != cudaSuccess || kind == cudaMemcpyDeviceToHost || kind == cudaMemcpyDeviceToDevice || !any_integrated_device())

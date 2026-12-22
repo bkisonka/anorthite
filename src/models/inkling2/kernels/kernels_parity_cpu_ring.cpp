@@ -179,9 +179,14 @@ void test_cpu_ring() {
                 uint32_t grows = 0;
                 for (int p = 0; p < pairs; ++p)
                     if (!tab[(size_t) gids[(size_t) p]]) grows |= 1u << (p / K);
-                basalt::core::device_copy(di, gids.data(), gids.size() * 4, cudaMemcpyHostToDevice);
-                basalt::core::device_copy(dx, gx.data(), gx.size() * 4, cudaMemcpyHostToDevice);
-                basalt::core::device_copy(dy, before.data(), before.size() * 4, cudaMemcpyHostToDevice);
+                // Stream-ordered inputs: a pageable cudaMemcpy may return once the bytes are staged, before the DMA has
+                // delivered them (the runtime documents this for transfers to device memory), and it is ordered only
+                // against the default stream - a graph on this non-blocking stream raced it and read what the DMA had
+                // not yet written (visible on a slow host-to-device path, invisible on a fast one). Copies on the
+                // graph's own stream order the DMA ahead of the kernels.
+                cudaMemcpyAsync(di, gids.data(), gids.size() * 4, cudaMemcpyHostToDevice, st);
+                cudaMemcpyAsync(dx, gx.data(), gx.size() * 4, cudaMemcpyHostToDevice, st);
+                cudaMemcpyAsync(dy, before.data(), before.size() * 4, cudaMemcpyHostToDevice, st);
                 poison();
                 sv.replay.store(replay);
                 cudaGraphLaunch(exec, st);
@@ -332,9 +337,10 @@ void test_cpu_rows_reuse() {
     std::vector<std::vector<float>> sent;   // by publication number - 1
     for (int replay = 1; replay <= 6; ++replay) {
         const std::vector<float> ga = randn((size_t) rows * E), gb = randn((size_t) rows * E);
-        basalt::core::device_copy(xa, ga.data(), ga.size() * 4, cudaMemcpyHostToDevice);
-        basalt::core::device_copy(xb, gb.data(), gb.size() * 4, cudaMemcpyHostToDevice);
-        basalt::core::device_copy(yb, before.data(), before.size() * 4, cudaMemcpyHostToDevice);
+        // the graph's stream orders these ahead of its kernels (see the note in test_cpu_ring)
+        cudaMemcpyAsync(xa, ga.data(), ga.size() * 4, cudaMemcpyHostToDevice, st);
+        cudaMemcpyAsync(xb, gb.data(), gb.size() * 4, cudaMemcpyHostToDevice, st);
+        cudaMemcpyAsync(yb, before.data(), before.size() * 4, cudaMemcpyHostToDevice, st);
         sent.push_back(ga);
         sent.push_back(gb);
         sv.replay.store(replay);
@@ -366,7 +372,7 @@ void test_cpu_rows_reuse() {
                 std::atomic_ref<uint32_t>(static_cast<Abort*>(p)->bell->abort).store(1, std::memory_order_release);
             }
         } ab{bell};
-        basalt::core::device_copy(yb, before.data(), before.size() * 4, cudaMemcpyHostToDevice);
+        cudaMemcpyAsync(yb, before.data(), before.size() * 4, cudaMemcpyHostToDevice, st);   // ordered with the launches below
         const int rung = sv.rings.load();
         const uint32_t ticket = bell->ticket;
         moe_cpu_rows(xb, rows, L, x_md, bell_d, seq, st);
@@ -385,7 +391,7 @@ void test_cpu_rows_reuse() {
         *bell = CpuBell{};
         cudaMemsetAsync(seq, 0, 2 * sizeof(*seq), st);
         const std::vector<float> g1 = randn((size_t) rows * E);
-        basalt::core::device_copy(xa, g1.data(), g1.size() * 4, cudaMemcpyHostToDevice);
+        cudaMemcpyAsync(xa, g1.data(), g1.size() * 4, cudaMemcpyHostToDevice, st);   // ordered with the launches below
         moe_cpu_rows(xa, rows, L, x_md, bell_d, seq, st);
         moe_cpu_rows(xb, rows, L, x_md, bell_d, seq, st);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
