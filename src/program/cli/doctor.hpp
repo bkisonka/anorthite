@@ -28,7 +28,8 @@ struct DoctorCard {
     int cc_major = 0, cc_minor = 0;
     unsigned long long vram_mib = 0;   ///< 0 when unknown
 };
-Finding check_gpus(const std::vector<DoctorCard>& cards, bool known, int build_cc, bool ada = false);
+Finding check_gpus(const std::vector<DoctorCard>& cards, bool known, int build_cc, bool ada = false,
+                   bool ampere = false);
 
 /// What the machine has, for the JSON report (`basalt doctor --json`). Memory is in MiB; 0 is unknown.
 struct MachineReport {

@@ -577,7 +577,9 @@ AdaDev& ada_dev() {
         int major = 0, minor = 0;
         cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
         cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev);
-        d.ada = major == 8 && (minor == 9 || minor == 6);
+        // the persistent kernels are 8.9 hardware-tuned (ADA_PORT_NOTES: "on by default on 8.9"); on 8.6 they do not
+        // initialise, so the card takes the plain kernels: 8.6 is not an Ada card here (found on an RTX 3060)
+        d.ada = major == 8 && minor == 9;
     }
     return d;
 }
@@ -609,6 +611,7 @@ void hc_read_ada_init() {
     cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev);
     cudaDeviceGetAttribute(&optin, cudaDevAttrMaxSharedMemoryPerBlockOptin, dev);
     wait_abort_init();
+    if (!d.ada) { d.ok = false; return; }   // the plain kernels run the read here
     bool ok = sms >= kClasses && optin >= kSmemMax + 256 &&
               cudaMalloc((void**) &d.ctr, 8) == cudaSuccess && cudaMemset(d.ctr, 0, 8) == cudaSuccess &&
               cudaMalloc((void**) &d.sq64, (size_t) MT * kClasses * 8) == cudaSuccess &&

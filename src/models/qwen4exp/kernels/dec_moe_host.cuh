@@ -19,7 +19,9 @@ bool dm_ada_device() {
         int major = 0, minor = 0;
         cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
         cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev);
-        known[dev] = major == 8 && (minor == 9 || minor == 6) ? 1 : -1;
+        // the route's persistent kernels are 8.9 hardware-tuned; on 8.6 they fail to launch (found on an RTX 3060),
+        // so the card takes the plain dm_route kernels: 8.6 is not an Ada card here
+        known[dev] = major == 8 && minor == 9 ? 1 : -1;
     }
     return known[dev] > 0;
 }

@@ -51,8 +51,9 @@ Finding check_driver(int driver_cuda, const std::string& driver_name, int need_m
     return {false, have};
 }
 
-Finding check_gpus(const std::vector<DoctorCard>& cards, bool known, int build_cc, bool ada) {
-    const std::string need = cc_text(build_cc / 10, build_cc % 10) + (ada ? " or 8.9" : "");
+Finding check_gpus(const std::vector<DoctorCard>& cards, bool known, int build_cc, bool ada, bool ampere) {
+    const std::string need = cc_text(build_cc / 10, build_cc % 10) + (ada ? " or 8.9" : "") +
+                             (ampere ? " or 8.6" : "");
     if (!known)
         return {true, "the NVIDIA management library (NVML) did not load, so the GPUs cannot be listed: reinstall the "
                       "NVIDIA driver from " + std::string(kDriverUrl)};
@@ -60,7 +61,10 @@ Finding check_gpus(const std::vector<DoctorCard>& cards, bool known, int build_c
     bool usable = false;
     for (const DoctorCard& c : cards) {
         const bool cc_known = c.cc_major > 0;
-        if (cc_known && (c.cc_major * 10 + c.cc_minor == build_cc || (ada && c.cc_major == 8 && c.cc_minor == 9))) usable = true;
+        if (cc_known && (c.cc_major * 10 + c.cc_minor == build_cc ||
+                         (ada && c.cc_major == 8 && c.cc_minor == 9) ||
+                         (ampere && c.cc_major == 8 && c.cc_minor == 6)))
+            usable = true;
         if (!found.empty()) found += ", ";
         found += "GPU " + (c.number >= 0 ? std::to_string(c.number) : std::string("?")) + " " +
                  (c.name.empty() ? std::string("(unnamed)") : c.name) + " (" +
@@ -68,12 +72,18 @@ Finding check_gpus(const std::vector<DoctorCard>& cards, bool known, int build_c
     }
     if (cards.empty())
         return {true, "no GPU is visible (CUDA_VISIBLE_DEVICES may hide them): Basalt needs " +
-                          std::string(ada ? "a GPU" : "a Blackwell GPU") + " of compute capability " + need};
-    if (!usable)
-        return {true, std::string(ada ? "no GPU" : "no Blackwell GPU") + " of compute capability " + need + " is visible (found " + found +
+                          std::string(ada || ampere ? "a GPU" : "a Blackwell GPU") + " of compute capability " + need};
+    if (!usable) {
+        std::string older;
+        if (ada) older += " or an Ada (RTX 40-series)";
+        if (ampere) older += " or an Ampere (RTX 30-series)";
+        if (!older.empty()) older += " card";
+        return {true, std::string(ada || ampere ? "no GPU" : "no Blackwell GPU") + " of compute capability " + need +
+                          " is visible (found " + found +
                           "): this build runs on " + (build_cc == 121 ? "the integrated GPU of a DGX Spark or RTX Spark"
                                                                        : "an RTX 50-series or RTX PRO Blackwell card") +
-                          (ada ? " or an Ada (RTX 40-series) card" : "")};
+                          older};
+    }
     return {false, found};
 }
 
