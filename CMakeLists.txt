@@ -19,6 +19,11 @@ basalt_check_host_compiler()
 include(cmake/target_arch.cmake)
 # The version reaches the sources that print it as a header (on the include path of the targets that hold them), not
 # as a definition on every compile command: a new version recompiles those sources alone.
+# llmhost patch: a derived build appends a suffix to the printed version (-DBASALT_VERSION_SUFFIX=-lh1 ->
+# "v0.10.0-lh1"), so an installed derivative build is distinguishable from the upstream one in the installer's
+# status and the engine update names it instead of silently replacing it.
+set(BASALT_VERSION_SUFFIX "" CACHE STRING "Suffix appended to the printed version of a derived build")
+set(PROJECT_VERSION "${PROJECT_VERSION}${BASALT_VERSION_SUFFIX}")
 file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/basalt_version.h
      CONTENT "#define BASALT_VERSION \"@PROJECT_VERSION@\"\n" @ONLY)
 

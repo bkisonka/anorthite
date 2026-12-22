@@ -7,6 +7,7 @@
 #include "basalt/model/memory_plan.hpp"
 #include "basalt/models/qwen4exp/decode/gdn_split_plan.hpp"
 #include "peer_keep.hpp"
+#include "sized_cache.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -827,6 +828,24 @@ int main() {
         a.unmapped = 8 * kMiB;   // the slots' buffers out of the budget: 192 MiB for the floor
         CHECK(has(plan_kv_floor(basalt::core::kKvFloorFull, {a, b}, laid), "CUDA0: --kv-pool full (4x65536) needs 256 MiB of KV, 192 MiB available"));
         CHECK(plan_kv_floor(192 * 1024, {a, b}, laid).empty() && !plan_kv_floor(192 * 1024 + 1, {a, b}, laid).empty());
+    }
+    // sized_cache: the start's second pass (cache_size) - the uniform budget re-spent on the ranked profile's real
+    // blob sizes, and the slots the elastic KV's tail leaves holding experts at the whole context
+    {
+        namespace q4 = basalt::models::qwen4exp;
+        const std::vector<int64_t> blobs = {1000, 2000, 3000};   // padded strides 1024, 2048, 3072
+        const q4::SizedCache whole = q4::sized_cache(blobs, 3 * 3072, 1ull << 30, 0);
+        CHECK(whole.slots == 3 && whole.full == 3 && whole.bytes == 1024 + 2048 + 3072);
+        const q4::SizedCache short_budget = q4::sized_cache(blobs, 2048, 1ull << 30, 0);   // one blob's stride fits
+        CHECK(short_budget.slots == 1 && short_budget.full == 1 && short_budget.bytes == 1024);
+        const q4::SizedCache room_capped = q4::sized_cache(blobs, 1ull << 30, 1500, 0);   // the room binds before the budget
+        CHECK(room_capped.slots == 1 && room_capped.bytes == 1024);
+        const q4::SizedCache tailed = q4::sized_cache(blobs, 3 * 3072, 1ull << 30, 3000);   // keep = 6144 - 3000 = 3144
+        CHECK(tailed.slots == 3 && tailed.full == 2);
+        const q4::SizedCache swallowed = q4::sized_cache(blobs, 3 * 3072, 1ull << 30, 6144);   // the tail covers the cache
+        CHECK(swallowed.slots == 3 && swallowed.full == 0 && swallowed.bytes == 6144);
+        const q4::SizedCache none = q4::sized_cache({}, 4096, 1ull << 30, 0);
+        CHECK(none.slots == 0 && none.full == 0 && none.bytes == 0);
     }
     if (g_fail == 0) std::printf("memory_plan_test: ok\n");
     return g_fail == 0 ? 0 : 1;

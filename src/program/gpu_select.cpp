@@ -165,14 +165,16 @@ bool parse_plan_reclaim(const std::string& text, std::vector<GpuReclaim>& out, s
         const std::string card = colon == std::string::npos ? std::string() : trim(w.substr(0, colon));
         const std::string mib = colon == std::string::npos ? std::string() : trim(w.substr(colon + 1));
         const bool mib_digits = !mib.empty() && mib.size() <= 9 && mib.find_first_not_of("0123456789") == std::string::npos;
-        if (!all_digits(card) || !mib_digits) {
-            err = "plan-reclaim-mib \"" + t + "\": expected CARD:MIB pairs like 0:21504,1:3100, the cards as --gpu numbers them";
+        // "host:MIB" names the system memory a stop of the resident frees; the cards keep their --gpu numbers
+        const bool host = card == "host";
+        if ((!host && !all_digits(card)) || !mib_digits) {
+            err = "plan-reclaim-mib \"" + t + "\": expected CARD:MIB pairs like 0:21504,1:3100,host:58000, the cards as --gpu numbers them";
             return false;
         }
-        const int c = std::atoi(card.c_str());
+        const int c = host ? kReclaimHost : std::atoi(card.c_str());
         for (const GpuReclaim& r : out)
             if (r.card == c) {
-                err = "plan-reclaim-mib " + t + ": GPU " + card + " is listed twice";
+                err = "plan-reclaim-mib " + t + ": " + (host ? std::string("the host memory") : "GPU " + card) + " is listed twice";
                 return false;
             }
         out.push_back({c, (uint64_t) std::strtoull(mib.c_str(), nullptr, 10) << 20});
@@ -184,6 +186,10 @@ uint64_t reclaim_of(const std::vector<GpuReclaim>& reclaim, int card) {
     for (const GpuReclaim& r : reclaim)
         if (r.card == card) return r.bytes;
     return 0;
+}
+
+uint64_t host_reclaim_of(const std::vector<GpuReclaim>& reclaim) {
+    return reclaim_of(reclaim, kReclaimHost);
 }
 
 namespace {

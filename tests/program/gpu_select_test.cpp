@@ -75,6 +75,13 @@ int main() {
             CHECK(!parse_plan_reclaim(bad, r, err));
             CHECK(err.find("expected CARD:MIB pairs like 0:21504,1:3100") != std::string::npos);
         }
+        // "host:MIB": the system memory a stop of the resident frees, beside the cards' entries
+        CHECK(parse_plan_reclaim("1:23192,0:11240,host:58000", r, err) && r.size() == 3);
+        CHECK(reclaim_of(r, 1) == 23192ull << 20 && reclaim_of(r, 0) == 11240ull << 20);
+        CHECK(host_reclaim_of(r) == 58000ull << 20 && host_reclaim_of({}) == 0);
+        CHECK(!parse_plan_reclaim("host:1,host:2", r, err));
+        CHECK_STR(err, "plan-reclaim-mib host:1,host:2: the host memory is listed twice");
+        CHECK(!parse_plan_reclaim("HOST:1", r, err));
     }
     // Parsing: a number, a list, all; any other word (the removed "auto" too) gets the one error.
     {

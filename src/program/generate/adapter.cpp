@@ -26,6 +26,7 @@
 #include "basalt/platform/file.hpp"
 #include "basalt/platform/process.hpp"
 #include "basalt/program/options.hpp"
+#include "basalt/program/gpu_select.hpp"
 #include "basalt/kernels/sampler.hpp"
 #include "basalt/protocol.hpp"
 #include <cuda_runtime.h>
@@ -453,6 +454,9 @@ std::string memory_plan_json(basalt::program::CommonOptions& o, const basalt::mo
     ask.context = o.max_context;
     ask.host_available = basalt::platform::available_memory();
     ask.host_pinnable = basalt::platform::known_pinnable_memory();
+    // the host RAM a stop of the resident frees (--plan-reclaim-mib "host:MIB"): the RAM tier judges the world
+    // after the stop, as the cards judge theirs
+    ask.host_available += basalt::program::host_reclaim_of(o.plan_reclaim);
     for (const basalt::model::GpuCards::Card& c : o.gpus.cards) {
         basalt::model::CardRoom r;
         r.device = c.device;

@@ -42,6 +42,7 @@
 #include "peer_keep.hpp"
 #include "pin_plan.hpp"
 #include "profile_cache.hpp"
+#include "sized_cache.hpp"
 #include "split_budget.hpp"
 #include "window_rows.hpp"
 #include "models/qwen4exp/cli/kv_batch.hpp"
@@ -360,6 +361,8 @@ struct PlanPack {
     uint64_t mtp_layer = 0;
     uint64_t draft_bind = 0;
     kernels::cpu::ExpertLayout tensor_half;   // each card's half of the experts
+    std::vector<std::pair<int32_t, int32_t>> profile_ranked;   // the engine's expert profile, hottest first
+    int64_t profile_slots = 0;
 };
 
 void read_pack(const model::MemoryAsk& ask, const Options& o, bool split, PlanPack& k) {
@@ -425,6 +428,19 @@ void read_pack(const model::MemoryAsk& ask, const Options& o, bool split, PlanPa
         if (ask.cards.size() > 1) {
             k.peer_slots.reserve(pairs.size());
             for (const auto& pair : pairs) k.peer_slots.push_back(core::PeerExperts::slot_bytes(pair.first));
+        }
+    }
+    // the ranking the start sizes its cache from (cache_size): the uniform sizing's budget is re-spent on the
+    // ranked profile's real blob sizes, so the dry run counts the same cache the start opens. A profile that
+    // cannot be read plans the uniform sizing, as a start without one does.
+    if (!k.profile.empty()) {
+        uint64_t prof_bytes = 0;
+        (void) platform::file_size(k.profile, prof_bytes);
+        std::string perr;
+        if (!core::read_expert_profile(core::FileRange{k.profile, 0, prof_bytes}, g.n_layers, g.n_expert,
+                                       k.profile_ranked, k.profile_slots, perr)) {
+            k.profile_ranked.clear();
+            k.profile_slots = 0;
         }
     }
     const core::Json* tensors = meta.get("tensors");
@@ -812,23 +828,32 @@ void plan_memory(const model::MemoryAsk& ask, model::MemoryPlan& p) {
         // than one small expert into the bytes granted for a single largest blob.
         const int64_t room_slots = std::max<int64_t>(room, 0) / (int64_t) slot;
         const uint64_t tail = c.kv_full > c.kv ? c.kv_full - c.kv : 0;
-        const int64_t left = room_slots - (int64_t) ((tail + slot - 1) / slot);
-        if (!k.profile_blobs.empty()) {
-            // With an explicit count the last pair can use the bytes left over after the last whole stride.
-            const uint64_t available = (uint64_t) std::max<int64_t>(room, 0);
-            const auto fit = o.expert_cache > 0
-                ? k.cache.fit(available, available > tail ? available - tail : 0, cap)
-                : k.cache.fit((uint64_t) room_slots * slot, (uint64_t) std::max<int64_t>(left, 0) * slot);
-            if (o.expert_cache > 0 && fit.slots < cap && p.why.empty())
-                p.why = core::exact_slots_refusal(o.expert_cache, fit.slots, "", available + c.reserve, reserve.mib);
-            c.experts = fit.slots;
-            c.experts_full = fit.full;
-            c.expert_bytes = fit.bytes;
+        int64_t full = 0;
+        if (!k.profile_ranked.empty()) {
+            // the start re-spends the uniform sizing's budget on the ranked profile's real blob sizes (cache_size):
+            // a native pack's blobs differ per layer, so the same room holds more than slots of the largest blob
+            std::vector<int64_t> blobs;
+            blobs.reserve(k.profile_ranked.size());
+            for (const auto& pr : k.profile_ranked) blobs.push_back((int64_t) lay.blob_size(pr.first, pr.second));
+            const SizedCache s = sized_cache(blobs, (uint64_t) slots * slot,
+                                             (uint64_t) std::max<int64_t>(sizing_free, 0), tail);
+            slots = std::min<int64_t>(s.slots, n_experts);
+            full = std::min<int64_t>(s.full, slots);
+            c.expert_bytes = s.bytes;
         } else {
-            c.experts = std::min(room_slots, n_experts);
-            if (o.expert_cache > 0) c.experts = std::min<int64_t>(c.experts, o.expert_cache);
-            c.experts_full = std::clamp<int64_t>(left, 0, c.experts);
-            c.expert_bytes = (uint64_t) c.experts * slot;
+            const int64_t left = room_slots - (int64_t) ((tail + slot - 1) / slot);
+            full = std::clamp<int64_t>(left, 0, slots);
+            c.expert_bytes = (uint64_t) slots * slot;
+        }
+        c.experts = slots;
+        c.experts_full = full;
+        p.cards.push_back(c);
+        on_gpus_full = full;
+        if (peer) {   // the peers hold the experts the main card lacks, then copies of its coldest (TierPeers)
+            int64_t dealt = 0;
+            for (const model::CardMemory& q : peer_cards(ask, r, g, slots, la.pinned, head_form, n_vocab, peer_prompt.peer, p))
+                dealt += q.experts;
+            on_gpus_full = std::min<int64_t>(n_experts, full + dealt);
         }
         p.cards.push_back(c);
         on_gpus_full = c.experts_full;
@@ -844,7 +869,7 @@ void plan_memory(const model::MemoryAsk& ask, model::MemoryPlan& p) {
         const int64_t working = std::max(left, c.experts_full);
         if (p.why.empty() && working < least) {
             p.why = "--max-context " + std::to_string(want) + ": its KV leaves the main card's expert cache " +
-                    std::to_string(working) + " slots, a token needs " + std::to_string(least);
+                    std::to_string(std::max<int64_t>(full, 0)) + " slots, a token needs " + std::to_string(least);
         } else if (p.why.empty() && room < (int64_t) slot) {
             p.why = "the main card has " + std::to_string(c.free >> 20) + " MiB free; the dense weights, the session and the reserve take " +
                     std::to_string((c.weights + c.workspace + c.kv + c.reserve + c.runtime) >> 20) + " MiB, which leaves no expert cache";

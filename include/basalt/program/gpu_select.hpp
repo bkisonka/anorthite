@@ -56,16 +56,24 @@ struct GpuShares {
 GpuShares parse_gpu_shares(const std::string& text);
 
 /// Memory a planned start counts as free on one card, by its --gpu number (--plan-reclaim-mib).
+/// `card` is a --gpu number, or kReclaimHost for the host RAM entry ("host:MIB").
 struct GpuReclaim {
     int card = 0;
     uint64_t bytes = 0;
 };
 
-/// Parses "" or "CARD:MIB,..." (like "0:21504,1:3100"); false with `err` naming what is wrong.
+/// The host RAM entry's card sentinel ("host:MIB"): what a stop of the resident frees beside the cards.
+inline constexpr int kReclaimHost = -1;
+
+/// Parses "" or "CARD:MIB,..." (like "0:21504,1:3100,host:58000", the cards as --gpu numbers them and
+/// "host" the system memory); false with `err` naming what is wrong.
 bool parse_plan_reclaim(const std::string& text, std::vector<GpuReclaim>& out, std::string& err);
 
 /// The bytes `reclaim` names for card `card` (its --gpu number); 0 when it names none.
 uint64_t reclaim_of(const std::vector<GpuReclaim>& reclaim, int card);
+
+/// The bytes `reclaim` names for the host memory (the "host:MIB" entry); 0 when it names none.
+uint64_t host_reclaim_of(const std::vector<GpuReclaim>& reclaim);
 
 /// Whether the card can be the main card: compute capability 12.0, 8.9 or 8.6, or unknown (nothing to check against).
 bool gpu_main_supported(const GpuCard& c);
