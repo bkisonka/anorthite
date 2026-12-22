@@ -245,6 +245,11 @@ int main(int argc, char** argv) {
         std::printf("fp8_a8_gemm_test: no CUDA device, skipped\n");
         return 77;
     }
+    int cc_major = 0;   // built for the arch-specific target alone (fp8_a8_gemm_parity checks the other cards)
+    if (cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, 0) != cudaSuccess || cc_major != 12) {
+        std::printf("fp8_a8_gemm_test: compute capability %d, built for 12.x alone, skipped\n", cc_major);
+        return 77;
+    }
     const Inputs in = make_inputs();
     uint8_t *dx = nullptr, *dw = nullptr;
     float *dxs = nullptr, *dy = nullptr;

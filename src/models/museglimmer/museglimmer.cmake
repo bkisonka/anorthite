@@ -77,6 +77,8 @@ if(BUILD_TESTING)
   target_include_directories(museglimmer_attn_w4a4_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${_gpu_include_directories})
   target_link_libraries(museglimmer_attn_w4a4_test PRIVATE model_museglimmer ${_gpu_runtime_target})
   basalt_gpu_test(NAME museglimmer_attn_w4a4 COMMAND museglimmer_attn_w4a4_test)
+  set_tests_properties(museglimmer_forward museglimmer_draft museglimmer_batch_draft museglimmer_kv_state
+    museglimmer_attn_w4a4 PROPERTIES SKIP_RETURN_CODE 77)
   # the prompt attention against a double reference (needs a device)
   add_executable(museglimmer_attn_parity tests/models/museglimmer/attn_parity.cpp)
   target_link_libraries(museglimmer_attn_parity PRIVATE museglimmer_kernels ${_gpu_runtime_target} warnings)

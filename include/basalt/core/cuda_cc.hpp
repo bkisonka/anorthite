@@ -5,6 +5,8 @@
 // reads these names, so no file spells the number.
 #pragma once
 
+#include "basalt/build_archs.hpp"
+
 #include <string>
 
 #ifndef BASALT_CUDA_CC
@@ -20,12 +22,15 @@ inline constexpr int kCudaCCMinor = kCudaCC % 10;
 /// Whether a card of compute capability major.minor runs this build's main kernels.
 inline constexpr bool cuda_cc_is_ours(int major, int minor) { return major == kCudaCCMajor && minor == kCudaCCMinor; }
 
+/// Whether a card of compute capability major.minor runs every kernel of this build: the main one's, or 8.9 (Ada) or 8.6
+/// (Ampere) where the build holds its code (build_archs.hpp).
+inline constexpr bool cuda_cc_engine_compiled(int major, int minor) {
+    return cuda_cc_is_ours(major, minor) || (major == 8 && (minor == 9 || minor == 6) && build_has_arch(major, minor));
+}
+
 /// Whether this build carries peer cubins for a card of compute capability major.minor.
 inline constexpr bool cuda_cc_peer_compiled(int major, int minor) {
-    if (cuda_cc_is_ours(major, minor)) return true;
-#if defined(BASALT_PEER_ADA)
-    if (major == 8 && minor == 9) return true;
-#endif
+    if (cuda_cc_engine_compiled(major, minor)) return true;
 #if defined(BASALT_PEER_AMPERE)
     if (major == 8 && (minor == 6 || minor == 0)) return true;
 #endif
@@ -52,3 +57,13 @@ inline std::string cuda_cc_package_hint(int major, int minor, int build_cc) {
 }
 
 }  // namespace basalt::core
+
+namespace basalt {
+
+/// Whether the engine has kernels for compute capability major.minor in some build: this build's Blackwell one (12.0 or
+/// 12.1), 8.9 (Ada) and 8.6 (Ampere). Whether this build holds them is build_has_arch's question.
+inline constexpr bool arch_supported(int major, int minor) {
+    return core::cuda_cc_is_ours(major, minor) || (major == 8 && (minor == 9 || minor == 6));
+}
+
+}  // namespace basalt

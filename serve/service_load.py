@@ -519,18 +519,19 @@ class ServiceLoad:
         """Put the model to sleep after idle_sleep_s; `announce` prints the line, naming `name` when given."""
         if not self.idle_sleep_s or not hasattr(self.engine, "sleep"):
             return
-        if not self.engine.can_sleep():
-            print("[server] warning: idle sleep is not available here (the driver cannot suspend a process); "
-                  "use idle_unload", flush=True)
-            return
         if announce:
             print(f"[server] {name or 'model'} sleeps after {self.idle_sleep_s:g} s idle", flush=True)
 
         def loop():
+            told = False   # whether the engine can sleep is known once it is loaded (INFO sleep=engine)
             while True:
                 time.sleep(max(1.0, min(30.0, self.idle_sleep_s / 4)))
                 try:
-                    self.sleep(idle_for=self.idle_sleep_s)
+                    unsupported = self.sleep(idle_for=self.idle_sleep_s) == "unsupported"
+                    if unsupported and not told and self.loaded() and not self.engine.can_sleep():
+                        told = True
+                        print("[server] warning: idle sleep is not available here (neither the driver nor this "
+                              "model's engine can suspend it); use idle_unload", flush=True)
                 except EngineDied as e:                 # the next request starts it again
                     print(f"[server] warning: idle sleep failed ({e})", flush=True)
         threading.Thread(target=loop, daemon=True).start()

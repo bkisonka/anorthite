@@ -153,6 +153,7 @@ an existing pack. Both Qwen3.6-27B and Qwen3.8-27B still use `qwen35` in the def
 | GLM-5.3-Flash | `glm5next` |
 | Mistral 5 Nano | `mistral5` |
 | Muse Glimmer 1.5 | `museglimmer` |
+| Ergo (experimental) | `ergo` |
 
 ```sh
 cmake -S . -B build -DBASALT_MODELS=qwen4exp                  # Flash-Next and Qwen4-35B-A3B only
@@ -162,6 +163,7 @@ cmake -S . -B build -DBASALT_MODELS=qwen35moe                 # Qwen3.6-35B-A3B 
 cmake -S . -B build -DBASALT_MODELS=hy4flash                  # Hy4-flash and Hy4.1-flash
 cmake -S . -B build -DBASALT_MODELS=inkling2                  # Inkling 2 Mini only
 cmake -S . -B build -DBASALT_MODELS=ernie55                   # ERNIE-5.5-Flash only
+cmake -S . -B build -DBASALT_MODELS=ergo                      # Ergo only
 cmake -S . -B build "-DBASALT_MODELS=qwen4exp;deepseek41"     # a list; quote the semicolon
 ```
 
@@ -178,6 +180,8 @@ Configure with `-DBUILD_TESTING=ON`, build, and run `ctest --test-dir build`.
 - Kernel parity tests need the GPU. `expert_parity` and `pool_test` use a synthetic fixture; `--file experts.bin` checks real blobs.
 - Python tests: `uv sync --group test`, then `.venv/bin/python -m pytest -q` from the repository root. `pytest.ini` names `serve/tests` and `tools`, so the server, tool, converter and migration tests run in one pass. CTest runs drivers that take a native executable as an argument.
 - Tokenizer parity: register `tokenizer_parity` with `-DBASALT_TOKENIZER_DIR=<a pack's tokenizer/ directory>`.
+  `python3 tests/program/tokenizer_parity.py build/tokenizer_test DIR --hf TOKENIZER_JSON` also checks both tokenizers
+  against Hugging Face's `tokenizers` (the checkpoint's own tokenizer.json).
 
 A tail over-read is a read past the last byte a tensor owns, and the driver hands out device memory in slabs, so a plain
 `compute-sanitizer --tool memcheck` misses one that lands in a neighbouring allocation's bytes. `tools/run_sanitizer.sh`

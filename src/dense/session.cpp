@@ -218,7 +218,7 @@ bool Session::init(std::string& err) {
     block_ = m_.o.drafter == Drafter::Block;
     draws_.init((int) g_.n_vocab, [this](size_t bytes) -> void* {
         void* v = nullptr;
-        if (cudaMalloc(&v, bytes) != cudaSuccess) return nullptr;
+        if (basalt::core::suspendable::alloc(&v, bytes) != cudaSuccess) return nullptr;
         owned_.emplace_back(v);
         return v;
     });

@@ -51,11 +51,14 @@ add_library(model_qwen4exp_kernels STATIC
   src/models/qwen4exp/kernels/dense_sk.cu
   src/models/qwen4exp/kernels/dense_sk_q8.cu
   src/models/qwen4exp/kernels/mid_chain.cu
+  src/models/qwen4exp/kernels/mid_chain_ada.cu
   src/models/qwen4exp/kernels/mid_chain_a3b.cu
   src/models/qwen4exp/kernels/qsa_mid.cu
   src/models/qwen4exp/kernels/hc_fused.cu
   src/models/qwen4exp/kernels/hc_fused_a3b.cu
   src/models/qwen4exp/kernels/hc8_gr.cu
+  src/models/qwen4exp/kernels/hc_read_ada.cu
+  src/models/qwen4exp/kernels/hc_fused_ada.cu
   src/models/qwen4exp/kernels/dmtp_ops.cu
   src/models/qwen4exp/kernels/dflash2_tap.cu
   src/models/qwen4exp/kernels/tp_qwen4.cu
@@ -70,12 +73,12 @@ endif()
 add_library(model_qwen4exp_prompt_attn STATIC src/models/qwen4exp/kernels/qsa_prompt_attn.cu
             src/models/qwen4exp/kernels/qsa_dec_attn.cu
             src/models/qwen4exp/kernels/qsa_prompt_union.cu)
-set_target_properties(model_qwen4exp_prompt_attn PROPERTIES CUDA_ARCHITECTURES ${BASALT_CUDA_ARCH_A})
+set_target_properties(model_qwen4exp_prompt_attn PROPERTIES CUDA_ARCHITECTURES "${BASALT_CUDA_ARCHS_A}")   # 8.9: E2M1 by table (fp4_cvt.cuh)
 target_include_directories(model_qwen4exp_prompt_attn PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(model_qwen4exp_prompt_attn PUBLIC kernels kernels_cpu prefill_i8)
 # the 2048-wide hyper-connection read as NInfer's FP8 mix chain (FP8 block-scaled mma: the a-variant)
 add_library(model_qwen4exp_hc_fp8_mix STATIC src/models/qwen4exp/kernels/hc_fp8_mix.cu)
-set_target_properties(model_qwen4exp_hc_fp8_mix PROPERTIES CUDA_ARCHITECTURES ${BASALT_CUDA_ARCH_A})
+set_target_properties(model_qwen4exp_hc_fp8_mix PROPERTIES CUDA_ARCHITECTURES "${BASALT_CUDA_ARCHS_A}")   # 8.9: cp.async, f16 on the decoded codes
 target_include_directories(model_qwen4exp_hc_fp8_mix PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(model_qwen4exp_hc_fp8_mix PUBLIC fp8_tma $<LINK_ONLY:kernels>)   # native_quantize_q8_1 (not its compile flags)
 target_link_libraries(model_qwen4exp_kernels PUBLIC kernels kernels_cpu model_qwen4exp_hc_fp8_mix prefill_i8

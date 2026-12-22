@@ -14,8 +14,9 @@ in `basalt` itself and in `basalt-bench`. The server also supports `gpu-mode poo
 
 - Cards are numbered as `nvidia-smi` numbers them. The first card listed is the main card; `all` is every visible card in order, so
   GPU 0 is the main card. When `CUDA_VISIBLE_DEVICES` is set, the numbers count within its list.
-- The main card must be Blackwell (sm_120). A later card must be sm_120 too, except a peer card of sm_89 (Ada) in a build with
-  `-DPEER_ADA=ON`, or of sm_86 (Ampere) in one with `-DPEER_AMPERE=ON` ([older peer card](#an-older-peer-card)).
+- On this fork every card, the main card included, may be Blackwell (sm_120), Ada (sm_89) or Ampere (sm_86), in every mode, when
+  the build holds its code ([an Ada card](#an-ada-sm_89-card), [an Ampere card](#an-ampere-sm_86-card)); any other card stops the
+  start with an error.
 - A number past the visible cards or a card listed twice stops the start with an error.
 - **Idle cards:** with `gpu` unset and more cards visible, every model warns once at start (`GPU 1 (RTX 5060 Ti) unused; to use
   more cards set gpu (0,1 or all) and gpu-mode`), in the CLI, the server and the bench. It is a warning, not an error. Naming a
@@ -356,25 +357,133 @@ and the expert tiers across both cards.
 
 ## An older peer card
 
-Two older architectures can be built for the peer's kernels, each beside an sm_120 main card: sm_89 (Ada) with the
-`-DPEER_ADA=ON` build flag and sm_86 or sm_80 (Ampere) with `-DPEER_AMPERE=ON` (both off by default to keep build times down). Without it, or for any other pre-Blackwell card, the card is refused at the start.
-What such a peer does:
+This section is upstream's, and describes its `-DPEER_AMPERE=ON`: a build whose peer-tier kernels alone are also compiled for
+sm_86 and sm_80. This fork's option of that name makes 86 a whole architecture instead ([an Ampere card](#an-ampere-sm_86-card)),
+so an sm_86 card runs every kernel, as the main card too, and takes every mode a model runs; what follows about what such a
+peer may not do does not hold here. sm_80 has no code in this fork's builds and is refused.
 
-- It holds experts and computes their rows with the standard-CUDA kernels (Q8_1/Q2_0, NVFP4 and the GGUF i-quant rows, dp4a
-  arithmetic), in a decode window and in a prompt's expert blocks alike. Its rows reach the main card over the host: no
-  consumer card can read another card's memory, and the tier scatters them into the pinned block the main card already
-  reads. A model that stages its prompts lets the peer read a share of its experts' rows in each routed-only prompt chunk; a model
-  that states no prompt chunk gives its peer no staging buffers.
-- It does not run the main card's work: the dense weights, the KV cache, the drafter, TMA and the FP4 tensor-core expert kernels stay
-  on the Blackwell card. Flash-Next's and Hy4-flash's NVFP4 experts run on the peer through the integer NVFP4 rows (the per-16-scale
-  dot of `mmq_nvfp4`); another model's NVFP4 experts are main-card only. From 1,024 rows Flash-Next's main card reads its NVFP4
-  experts on the FP4 tensor cores, so Flash-Next's per-layer balancer automatically keeps light-row experts on the peer while
-  spilling heavy-row experts to the main card instead of dropping the peer at a fixed token cutoff.
-- Flash-Next's two-stage verify head gives the peer its share of the vocabulary (`q80p_vhead`), as on an sm_120 peer.
-- Flash-Next, GLM-5.3-Flash, DeepSeek and Hy4-flash take an sm_89 or sm_86 peer (DeepSeek and Hy4-flash stage their prompt-share
-  activation there too); the 27B and Inkling refuse the card (`gpu-mode peer: GPU 1 (RTX 4060 Ti) is sm_89; Qwen3.8-27B runs peer on sm_120 cards`).
-  Split and tensor need sm_120 cards
-  (`gpu-mode split: GPU 1 (RTX 4060 Ti) is sm_89; split and tensor run on sm_120 cards`).
+Beside an sm_120 or sm_89 main card a peer may be sm_86 or sm_80 (Ampere), in a build with `-DPEER_AMPERE=ON` (off by default
+to keep build times down); any other older card is refused at the start. Such a peer:
+
+- holds experts and computes their rows with the standard-CUDA kernels (Q8_1/Q2_0, NVFP4 and the GGUF i-quant rows, dp4a
+  arithmetic), in a decode window and in a prompt's expert blocks alike. Its rows reach the main card over the host, and a model
+  that stages its prompts lets it read its experts' share of a chunk too (chunks up to 2,559 rows).
+- runs none of the main card's work (dense weights, KV cache, drafter, TMA and FP4 tensor-core experts). Flash-Next's and
+  Hy4-flash's NVFP4 experts run there through the integer rows of `mmq_nvfp4`; Flash-Next's peer takes NVFP4 chunks up to 767
+  rows, and its two-stage verify head gives the peer its share of the vocabulary (`q80p_vhead`).
+- is taken by Flash-Next, GLM-5.3-Flash, DeepSeek and Hy4-flash; the 27B and Inkling refuse it (`gpu-mode peer: GPU 1 (RTX 3090)
+  is sm_86; Qwen3.8-27B runs peer on sm_120 or sm_89 cards`), and so do split and tensor.
+
+## An Ada (sm_89) card
+
+On this fork every path also runs on sm_89 (Ada): an Ada card can be the only card, the main card or any later card, in every mode
+a model runs. The build must hold its code: `-DCMAKE_CUDA_ARCHITECTURES=89` for Ada cards alone, `"120;89"` beside a Blackwell
+card (`-DPEER_ADA=ON` adds 89 to the list); the engine refuses at start a card its build holds no code for. On 8.9 the kernels
+that need thread-block clusters, bulk async copies or FP4 tensor cores are compiled out and their callers take plain kernels; on
+a Blackwell + Ada pair each card picks its own (the FP4 prompt paths run only when every card is 12.x). What each model does on
+8.9 and which packs have run is in the [Ada port notes](../../ADA_PORT_NOTES.md). No second card was available: every two-card
+mode has been checked only by the parity tests and with the 4090 alone running the `"120;89"` binary.
 
 Three or more cards are community-tested: the path is checked on two cards. Reports from machines with three to six cards
 are welcome ([community](../community.md)).
+
+## An Ampere (sm_86) card
+
+An Ampere card (RTX 30 series, RTX A2000 to A6000) follows the Ada card's rule: the only card, the main card or any later
+card, in every mode a model runs, in a build that holds sm_86 code (`-DPEER_AMPERE=ON` adds 86 to
+`CMAKE_CUDA_ARCHITECTURES`; this fork's release archives are built for `"120;89;86"`). sm_80 cards (A100) are refused: the
+build holds no code for them. An 8.6 pass takes the 8.9 kernels, with three differences, because Ampere has neither the
+E4M3 conversion nor E4M3 tensor cores:
+
+- E4M3 codes become f16 or bf16 in software (`narrow_bf16.cuh`: the bits moved into an f32 and the exponent rebiased by
+  one multiply), exact, checked on every input by `narrow_bf16_parity`.
+- The dense FP4 prompt product (`fp4_dense`'s `kernel_ada`) sums each 16-value scale group on the INT8 tensor cores: the
+  operands hold twice each E2M1 code, so the s32 sum is four times the group's and exact, and a quarter of it is the number
+  8.9's E4M3 tensor cores give. Every later operation is the same, so an Ampere card's prompt rows are an Ada card's bits.
+- The FP8 prompt product (`fp8_gemm`) decodes its codes in software before the same f16 product.
+
+Both older generations lack thread-block clusters (they start at compute capability 9.0), so the 8-bit hyper-connection
+read runs there in the Ada port's flat form (`hc8_gr.cu`) in place of the cluster pair. The persistent 8.9 kernels (`hc_read_ada`,
+`hc_fused_ada`, `mid_chain_ada`) are built at Flash-Next's widths: a model of another width (Qwen4-35B-A3B, 2,048)
+takes the general kernels on an older card.
+
+Measured on one RTX 3090 on Windows (24 GB, a PCIe 4.0 x2 slot, the `"120;89;86"` binary, CUDA 13.0):
+
+- GPU tests on the card alone: every test passes except the five that fail on an RTX 4090 too (`file_expert_repin_test`,
+  `gdn_head_split_parity`, `dense_ops_parity`'s old baseline, `ds41_vision_reserve_test`, and `prefill_mmq_mxfp4_test`'s
+  IQ2_XS / IQ2_S rows at the same 2.96e-4) and `prefill_hc_up_mix_test` at 129 tokens, where cuBLAS, the test's
+  reference, sums in another order on this card (the kernel is bitwise at every other width, position independent, and
+  2.6e-7 from the double reference). The persistent 8.9 kernels (`dm_route_ada_parity`, `hc_read_ada_parity`,
+  `hc_fused_ada_parity`, `mid_chain_parity`, `q8_gemm_test`) pass bitwise on 8.6.
+- Qwen3.8-27B (NVFP4 pack, 32,768 context, INT8 KV): 16.0 GiB on the card and 2.4 GiB of RAM, loaded in 5.7 s, card peak
+  20.2 GiB. Decode with the block drafter 69 to 95 tok/s on chat prompts and 173 to 182 on JSON, 31 without it; a cold
+  14,000 or 28,000-token prompt reads at 1,040 to 1,090 tok/s. Sleep (`--idle-sleep`, `POST /v1/sleep`) frees the card in
+  7.0 s and wakes in 6.8 s over that x2 slot, and the next reply is correct.
+- Inkling 2 Mini (NVFP4-DQ8 pack, 32,768 context, fp16 KV): 16.2 GiB on the card and 0.9 GiB of RAM. Decode 150 to 168
+  tok/s on chat prompts and 212 to 215 on JSON; cold prompts read at 3,940 to 4,000 tok/s.
+- Flash-Next (NVFP4-DQ6_K pack, 32,768 context, fp16 KV) on the RTX 3090 alone: 20.7 GiB on the card, 47.7 GiB of RAM.
+  Decode 33 to 53 tok/s; cold prompts read at 750 (14,000 tokens) and 1,290 tok/s (28,000).
+- The same binary on an RTX 5090 (the Blackwell half, which the Ada port had not run): Qwen3.8-27B decodes at 200 to
+  281 tok/s on chat prompts and 514 to 538 on JSON and reads cold prompts at 13,700 to 14,900 tok/s, and Flash-Next
+  alone reads them at 5,640 and 8,050 tok/s: the figures of the 0.5.5 build on that card. Of its GPU tests, four of
+  the 4090's known ones fail (`file_expert_repin_test`, `gdn_head_split_parity`, `ds41_vision_reserve_test`,
+  `prefill_mmq_mxfp4_test`), and so do `ds41_router_parity`, `ds41_attn_index_parity`, `ds41_dspark_parity` and
+  `gqa_attn_parity`: their frozen hashes for 9.0 and up were taken on Linux, and on Windows the router's hash on the
+  5090 is the value the tests hold for a 4090 (the inputs come from the standard library's distributions).
+- Open: `dec_moe_parity --nvfp4` stops at its TMA kind on the 5090 with this binary (`dec_moe_vram: formats 40 / 40`:
+  the TMA expert kernel reports no blocks) and passes in a 120-only build of the same source. The engine never selects
+  that kernel (`vram` is -1 in `expert_resources.cpp`); the cause has not been found.
+- RTX 5090 main card with the RTX 3090 as Flash-Next's tier (`gpu 0,1`, `gpu-mode peer`): 8,569 experts on the 3090,
+  decode 114 to 168 tok/s, cold prompts 4,415 and 6,496 tok/s (the 0.5.6 build of this fork: 5,190 and 7,930).
+- Two RTX 3090s (a second machine: Ryzen 9 5900X, 16 GB of RAM, the cards on x8 and x4 links, Windows 11), Qwen3.8-27B,
+  INT8 KV. One card at 32,768: decode 73 to 102 tok/s on chat prompts and 187 to 192 on JSON, cold prompts 1,170 to
+  1,190 tok/s. `gpu 0,1` with `gpu-mode split` at 131,072: 8.4 and 7.6 GiB of weights, 12.4 and 12.5 GiB used, decode
+  77 to 106 and 195 to 199 tok/s, cold prompts 1,620 (14,000 tokens) and 1,800 tok/s (28,000). At 262,144 the split
+  takes 14.2 and 15.0 GiB and answers. `gpu-mode peer` does not start there (`out of page-locked memory for the token
+  embedding`): its page-locked buffers and the 2.4 GiB embedding do not fit 16 GB of RAM. Sleep is refused for the same
+  reason (`the model stays awake (RAM: 4411 MiB free, 31088 MiB of GPU state to hold and 8192 MiB to keep)`).
+- Not run: an Ampere main card with a Blackwell tier, `split` over unlike cards, `peer` on two older cards with enough
+  RAM, the Hy4-flash and DeepSeek packs on 8.6 (their kernel tests pass), a pack with F8_E4M3 projections, and Linux.
+
+0.6.2 of this fork, one RTX 3090 on Linux (the `"120;89;86"` binary, CUDA 13.5, 8,192 context, each model alone on the
+card, 2026-12-04):
+
+- Qwen4-35B-A3B (NVFP4 pack): 18.9 GiB on the card and 0.5 GiB of RAM, loaded in 4.6 s, every expert resident. Decode
+  238 tok/s with the drafter on a chat prompt (84% of drafts accepted); a 2,255-token prompt and its 141-token answer
+  took 1.6 s, the follow-up turn read 23 new tokens beside 2,395 cached ones, two requests ran at once, a tool
+  call came back well formed, and with `--vision dynamic` it named the shapes and colours of an image.
+- Qwen3.8-27B (NVFP4 pack): decode 88 to 148 tok/s, a 2,285-token prompt and a 195-token answer in 4.3 s;
+  `POST /v1/sleep` took the card from 20.6 to 1.8 GiB and the next request woke it in 3.7 s with a correct reply.
+- Flash-Next (a Q4_K_M pack): 21.3 GiB on the card and 57.8 GiB of RAM, decode 51 tok/s, two requests at once, a tool
+  call. Hy4-flash (NVFP4): 7.2 GiB on the card and 78.2 GiB of RAM, decode 30 tok/s.
+- Ergo's test pack: every layer's dump is the bits of the 0.5.7 build on the same card.
+- GPU tests on the card: 164 of 202 pass. Six that passed with 0.5.7 fail and are open: `dec_gdn_parity`
+  (its new split case is refused: `dec_gdn_rec_split: invalid arguments`), `qsa_seg_parity` (a window of two
+  sequences differs from one sequence in a few scores), `window_gemm_parity` (`norm_pack` against the two-step form),
+  `native_grouped_parity_glue`, `gdn_head_split_parity` and `dense_ops_parity`'s old baseline at 32 value heads. The
+  models above answered correctly all the same; a card of 8.9 was not run.
+- Not run on an older card: Inkling 2 Mini with 0.6.2 (`inkling2_experts_parity` stops in a kernel launch on 8.6),
+  DeepSeek, and the models new since 0.5.7 (Qwen3.6-35B-A3B, ERNIE-5.5-Flash, Gemma 4, GLM-5.3-Flash: GLM's kernel
+  tests ask for 12.0 or 8.9). In-engine sleep of a mixture-of-experts model needs the driver's process checkpoint.
+
+0.10.0 of this fork (upstream 0.10.0 with the Ada port's merge of it, 2026-12-19), the `"120;89;86"` binary on Linux,
+CUDA 13.5:
+
+- The whole tree builds for the three architectures with every model. One 8.6 form was missing: `fp4_cvt.cuh`'s E4M3
+  unpack, which Mistral 5 Nano's attention reads, converts through `cuda_fp8.h` below 8.9.
+- No card of 8.9 or 8.6 was run with this build: the RTX 3090 was not available that day. Everything below is the RTX
+  5090 (the Blackwell half of the same binary).
+- GPU tests on the RTX 5090: 258 of 262 pass. `dense_ops_parity` fails at its old baseline as before, and
+  `dec_moe_parity_nvfp4`, `_a3b` and `_a3b_kq` stop at the TMA kind this binary has never run (the `dec_moe_vram`
+  error above, open since 0.5.7; the engine selects the grouped kernels, `vram` -1).
+- Muse Glimmer 1.5 30B (NVFP4 pack, 32,768 context, 16-bit cache): 20.9 GiB on the card, decode 320 to 510 tok/s with its
+  drafter, a tool call well formed; `POST /v1/sleep` took the card from 21.0 to 2.7 GiB and the next request woke it in
+  0.9 s.
+- Qwen3.8-27B (NVFP4 pack, 32,768 context, 8-bit cache): decode 225 to 310 tok/s, a tool call; sleep took the card from
+  21.9 to 2.7 GiB in 2.4 s and the wake 0.7 s.
+- The 35B A3B pack (NVFP4 with DFlash 2, `--vision dynamic`): decode 620 to 870 tok/s, a tool call, a picture's
+  shapes and colours named, sleep and wake.
+- Ergo's test pack: every layer's dump is the bits of the 0.5.7 build on the same card.
+- Open, and older than this merge: `--exact-tail N` with N past one window (16 tokens) loses the rows of every window
+  after the first, on this build and on 0.7.0 of this fork alike (the same wrong tokens from both). N up to 16 reads
+  as intended.

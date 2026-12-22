@@ -136,6 +136,9 @@ bin/basalt serve Qwen4-35B-A3B-NVFP4.basalt --kv int8 --max-context 262144 --ple
 - **16 GB cards:** the experts that do not fit stay in RAM in the shared expert tier, with the adaptive swaps placing the
   ones a conversation uses. On an RTX 5060 Ti alone (`"gpu": "1"`) drafting, images, video, tools and parallel slots all
   run. The shipped profile (`data/profiles/qwen4exp-40x256.prof`) was learned on that card.
+- **An older card (this fork):** an RTX 40 or RTX 30 card runs it with the general kernels. On an RTX 3090 alone every
+  expert is resident (18.9 GiB at 8,192 context) and it decodes at 238 tok/s with the drafter
+  ([what was run](../configuration/gpus.md#an-ampere-sm_86-card)).
 - **Context:** `--max-context`, default 8,192, up to 1,048,576. `--kv` default `fp16`; `int8` (recommended) or `nvfp4`. At 1,048,576 cells every expert stays in VRAM with `--kv nvfp4` (RTX 5090, NVFP4 pack).
   `--kv-resident N` keeps N cells in VRAM and the rest in pinned RAM ([KV cache formats](#kv-cache-formats)).
   With `--kv int8` or unquantized `--kv fp16`, `--kv-disk DIR` streams the remaining K/V blocks from disk instead

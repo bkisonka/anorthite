@@ -152,6 +152,9 @@ struct Options {
     /// read over the bus by every decode window and staged to the card for each prompt chunk (0, or at least max_context:
     /// all on the card)
     int64_t kv_resident = 0;
+    /// The prompt's last exact_tail tokens go through decode windows, whose products read BF16 rows, instead of prompt
+    /// chunks, which round an NVFP4 matrix's rows to FP4 (0: every token but the last through chunks)
+    int64_t exact_tail = 0;
     /// The KV pool: every session's per-position cells (the attention layers' and the MTP drafter's) are backed from one
     /// pool on the card as its conversation grows (core::ElasticArray over the whole context, core::KvPool), so a session
     /// costs its recurrent state and small buffers alone until it holds cells. One card, every cell on it.

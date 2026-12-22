@@ -116,7 +116,7 @@ __global__ void __launch_bounds__(THREADS, 1) hc_fused_kernel(const __grid_const
                 qpeek = __nv_atomic_load_n(&sy->q.v, __NV_ATOMIC_RELAXED, __NV_THREAD_SCOPE_DEVICE);
                 while (ld_acquire(&sy->down.v) < (unsigned) CN_ND) {}
                 if (lst) {
-                    asm volatile("fence.proxy.async;" ::: "memory");
+                    fence_proxy_async();
                     mbar_expect_tx(&lbar, lst_p + lst_s);
                     bulk_g2s(lsm, L.cnp, lst_p, &lbar);
                     bulk_g2s(lsm + T * CN_HS * CN_ROWS, L.cns, lst_s, &lbar);

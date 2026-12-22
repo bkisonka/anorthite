@@ -372,7 +372,7 @@ __device__ __forceinline__ void gate_up_item(const Plan& P, const NativeExpertLa
 template<int TY, int K, class C>
 __global__ void __launch_bounds__(C::NT, 2) gate_up_kernel(Plan P, NativeExpertLayout L, const uint16_t* __restrict__ X,
                                                            uint16_t* __restrict__ H, bool pdl) {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 890   // every instruction here from 8.9 (E2M1 by table below 9.0)
     extern __shared__ __align__(128) uint8_t smem[];
     const int nblk = 2 * (int) L.n_ff / C::ROWS;
     const int tile = (int) blockIdx.x / nblk, rblk = (int) blockIdx.x - tile * nblk;
@@ -497,8 +497,8 @@ __device__ __forceinline__ void down_item(const Plan& P, const NativeExpertLayou
 /// Down: work item blockIdx.x = tile * (n_embd / ROWS) + row block.
 template<int TY, int K, class C, class F>
 __global__ void __launch_bounds__(C::NT, 2) down_kernel(Plan P, NativeExpertLayout L, const uint16_t* __restrict__ H,
-                                                        float* out, F f, bool fin, bool pdl) {
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 900
+                                                        float* __restrict__ out, F f, bool fin, bool pdl) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 890   // every instruction here from 8.9 (E2M1 by table below 9.0)
     extern __shared__ __align__(128) uint8_t smem[];
     const int nblk = (int) L.n_embd / C::ROWS;
     const int tile = (int) blockIdx.x / nblk, rblk = (int) blockIdx.x - tile * nblk;

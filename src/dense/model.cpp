@@ -7,6 +7,7 @@
 #include "basalt/core/vmm.hpp"
 #include "internal.hpp"
 
+#include "basalt/core/suspendable.hpp"
 #include "basalt/kernels/gdn_prompt.hpp"
 #include "basalt/kernels/gqa_attn.hpp"
 #include "basalt/kernels/logprobs.hpp"
@@ -27,11 +28,11 @@
 namespace basalt::dense {
 
 Arena::~Arena() {
-    if (base_ && owned_) cudaFree(base_);
+    if (base_ && owned_) basalt::core::suspendable::free(base_);
 }
 
 void Arena::adopt(void* base, size_t bytes) {
-    if (base_ && owned_) cudaFree(base_);
+    if (base_ && owned_) basalt::core::suspendable::free(base_);
     base_ = static_cast<uint8_t*>(base);
     size_ = bytes;
     used_ = 0;
@@ -39,12 +40,12 @@ void Arena::adopt(void* base, size_t bytes) {
 }
 
 bool Arena::reserve(size_t bytes) {
-    if (base_ && owned_) cudaFree(base_);
+    if (base_ && owned_) basalt::core::suspendable::free(base_);
     owned_ = true;
     base_ = nullptr;
     size_ = used_ = 0;
     if (bytes == 0) return true;
-    if (cudaMalloc(&base_, bytes) != cudaSuccess) {
+    if (basalt::core::suspendable::alloc(&base_, bytes) != cudaSuccess) {
         cudaGetLastError();
         base_ = nullptr;
         return false;
@@ -186,9 +187,9 @@ size_t chunk_bytes(const Geometry& g, size_t T) {
 bool attach_drafter(Model& m, std::string& err) {
     if (m.drafter_steps.empty()) return true;
     void* tmp = nullptr;
-    bool ok = m.drafter_tmp == 0 || cudaMalloc(&tmp, m.drafter_tmp) == cudaSuccess;
+    bool ok = m.drafter_tmp == 0 || basalt::core::suspendable::alloc(&tmp, m.drafter_tmp) == cudaSuccess;
     for (const auto& step : m.drafter_steps) ok = ok && step(tmp);
-    if (tmp) cudaFree(tmp);
+    if (tmp) basalt::core::suspendable::free(tmp);
     m.drafter_steps.clear();
     if (!ok || cudaDeviceSynchronize() != cudaSuccess) {
         err = m.o.arch + ": laying out the block drafter for decode windows failed";
@@ -282,7 +283,7 @@ Model::~Model() {
     if (stage_side) cudaStreamDestroy(stage_side);
     if (stage_free) cudaEventDestroy(stage_free);
     if (stage_ready) cudaEventDestroy(stage_ready);
-    for (void* p : owned) cudaFree(p);
+    for (void* p : owned) basalt::core::suspendable::free(p);
     vision_detach();
     if (ws_done) cudaEventDestroy(ws_done);
     for (cudaEvent_t e : commit_ev)
@@ -297,7 +298,7 @@ bool Model::vision_attach(int tokens, std::string& err) {
     const size_t need = encoder->arena_bytes(tokens);
     if (enc_arena && enc_bytes >= need) return true;
     vision_detach();
-    if (cudaMalloc(&enc_arena, need) != cudaSuccess) {
+    if (basalt::core::suspendable::alloc(&enc_arena, need) != cudaSuccess) {
         cudaGetLastError();
         enc_arena = nullptr;
         err = o.arch + ": no device memory for the image encoder (" + std::to_string((unsigned long long) (need >> 20)) + " MiB)";
@@ -314,7 +315,7 @@ bool Model::vision_attach(int tokens, std::string& err) {
 void Model::vision_detach() {
     if (!enc_arena) return;
     if (encoder) encoder->detach();
-    cudaFree(enc_arena);
+    basalt::core::suspendable::free(enc_arena);
     enc_arena = nullptr;
     enc_bytes = 0;
 }
@@ -776,11 +777,11 @@ ModelPtr make_model(const Geometry& g, const Weights& w, const Options& o, std::
         void* p = nullptr;
         int lo = 0, hi = 0;
         cudaDeviceGetStreamPriorityRange(&lo, &hi);
-        if (cudaMalloc(&p, (size_t) (o.max_context - kept) * cell_bytes(g, o.kv_format())) != cudaSuccess ||
+        if (basalt::core::suspendable::alloc(&p, (size_t) (o.max_context - kept) * cell_bytes(g, o.kv_format())) != cudaSuccess ||
             cudaStreamCreateWithPriority(&m->stage_side, cudaStreamNonBlocking, lo) != cudaSuccess ||
             cudaEventCreateWithFlags(&m->stage_free, cudaEventDisableTiming) != cudaSuccess ||
             cudaEventCreateWithFlags(&m->stage_ready, cudaEventDisableTiming) != cudaSuccess) {
-            if (p) cudaFree(p);
+            if (p) basalt::core::suspendable::free(p);
             err = o.arch + ": out of device memory for the streamed K/V's prompt copy";
             return nullptr;
         }
@@ -800,7 +801,7 @@ ModelPtr make_model(const Geometry& g, const Weights& w, const Options& o, std::
     if (o.kv_fp4 && g.attn_layers() > 0) {
         const size_t cells = (size_t) o.max_context * g.n_kv * g.head_dim;
         void* p = nullptr;
-        if (cudaMalloc(&p, (size_t) o.max_context * cell_bytes(g, 1)) != cudaSuccess) {
+        if (basalt::core::suspendable::alloc(&p, (size_t) o.max_context * cell_bytes(g, 1)) != cudaSuccess) {
             err = o.arch + ": out of device memory for the NVFP4 cache's prompt copy";
             return nullptr;
         }

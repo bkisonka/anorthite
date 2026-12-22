@@ -36,7 +36,7 @@ target_include_directories(core_host PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(core_host PUBLIC platform warnings)
 
 # ---- core (GPU runtime) ---------------------------------------------
-add_library(core STATIC src/core/device.cu src/core/pinned.cu src/core/region_copy.cu src/core/card_link_probe.cu src/core/ram_load.cpp src/core/shared_ram.cpp src/core/ram_table.cpp src/core/vmm.cpp src/core/kv_reservoir.cpp src/core/elastic_array.cpp src/core/pooled_kv.cpp src/core/file_reads.cpp src/core/graph.cpp src/core/weights.cpp src/core/loader.cpp
+add_library(core STATIC src/core/device.cu src/core/pinned.cu src/core/region_copy.cu src/core/card_link_probe.cu src/core/ram_load.cpp src/core/shared_ram.cpp src/core/suspendable.cpp src/core/ram_table.cpp src/core/vmm.cpp src/core/kv_reservoir.cpp src/core/elastic_array.cpp src/core/pooled_kv.cpp src/core/file_reads.cpp src/core/graph.cpp src/core/weights.cpp src/core/loader.cpp
                              src/core/host_plan.cpp src/core/checkpoint_transfer.cpp src/core/host_range_lock.cpp src/core/staged_copy.cpp src/core/prompt_stage.cpp src/core/card_link.cpp
                              src/core/cell_copy.cpp src/core/gpu_mem_info.cpp src/core/pdl.cpp src/core/window_sync.cpp)
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -56,19 +56,13 @@ basalt_embed_manifest(basalt-load)
 endif()
 
 # Peer-tier compilation: the expert-window decode kernels, the peer prefill mmq/iota kernels and the
-# small utility kernels that run on the peer card additionally compile for sm_89 (Ada) or sm_86/sm_80 (Ampere),
-# so a non-Blackwell card can serve as the expert tier. Both options may be on at once. Must be set
+# small utility kernels that run on the peer card additionally compile for sm_86/sm_80 (Ampere), so such a card can
+# serve as the expert tier (PEER_ADA adds 89 to the whole build instead: the root CMakeLists.txt). Must be set
 # BEFORE the targets that compile these files are defined.
 set(BASALT_PEER_ARCH_FLAGS "")
-if(PEER_ADA)
-  add_compile_definitions(BASALT_PEER_ADA=1)
-  list(APPEND BASALT_PEER_ARCH_FLAGS "--generate-code=arch=compute_89,code=sm_89")
-endif()
-if(PEER_AMPERE)
-  add_compile_definitions(BASALT_PEER_AMPERE=1)
-  list(APPEND BASALT_PEER_ARCH_FLAGS "--generate-code=arch=compute_86,code=sm_86")
-  list(APPEND BASALT_PEER_ARCH_FLAGS "--generate-code=arch=compute_80,code=sm_80")
-endif()
+# This fork: PEER_AMPERE makes 86 one of the build's architectures (the root CMakeLists.txt), as PEER_ADA does 89, so an
+# Ampere card runs every kernel and these files need no flags of their own. Upstream's peer-only form (sm_86 and sm_80
+# code for the files below, BASALT_PEER_AMPERE=1) is not built here, and the list stays empty.
 if(BASALT_PEER_ARCH_FLAGS)
   set_source_files_properties(
     src/core/device.cu
@@ -174,9 +168,12 @@ add_library(kernels STATIC src/kernels/cuda/quantize_act.cu
                         src/kernels/cuda/adapter_experts.cu
                         src/ngram/ple_reader.cpp)
 # Tensor-core tiles and GQA's packed E2M1 KV conversion require architecture-specific instructions.
+# the dense stack's decode-window experts on tensor cores (the E2M1 codes convert with sm_120a instructions);
+# GQA's packed E2M1 KV conversion has no older-card form and takes the Blackwell "a" instructions alone
 add_library(kernels_tile STATIC src/kernels/cuda/moe_tile.cu src/kernels/cuda/head_topk.cu
   src/kernels/cuda/head_topk_screen.cu src/kernels/cuda/q8_mma.cu src/kernels/cuda/gqa_attn.cu)
-set_target_properties(kernels_tile PROPERTIES CUDA_ARCHITECTURES ${BASALT_CUDA_ARCH_A})
+set_target_properties(kernels_tile PROPERTIES CUDA_ARCHITECTURES "${BASALT_CUDA_ARCHS_A}")
+set_source_files_properties(src/kernels/cuda/gqa_attn.cu PROPERTIES CUDA_ARCHITECTURES "${BASALT_CUDA_ARCH_A}")
 target_include_directories(kernels_tile PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(kernels_tile PUBLIC core ${_gpu_runtime_target})
 target_link_libraries(kernels PUBLIC core artifact kernels_tile)

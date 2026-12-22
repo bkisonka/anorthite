@@ -68,6 +68,13 @@ width from the pack; the GDN and attention kernels are shared with Flash-Next.
   (default drafting, a book's summary, an RTX 5090 at 400 W, interleaved runs): 108 to 122 tok/s at
   131K and 70 to 86 at 250K with `--kv int8`, 107 to 116 at 131K with `--kv fp16`; `--spec 0` at 250K, 44 to 51. The tokens are
   identical.
+- **The prompt's last tokens:** `--exact-tail N` (default 0, off) reads the last N tokens of each prompt in decode windows of
+  16 rows instead of prompt chunks, so their products take BF16 rows where a chunk rounds an NVFP4 matrix's rows to FP4. It
+  matters on the published pack, whose every projection is NVFP4: on 730-token tool prompts about names the model does not
+  know, replies that state who the person is before searching fell from 7 of 24 to 2 of 24 with N 64 or more
+  ([precision](../precision/qwen38-27b.md#the-prompts-last-tokens)).
+  The server counts N back from the prompt's end, so a turn that continues from a checkpoint reads at most its new tokens in windows.
+  Picture rows stay in chunks.
 - **Slots:** one request runs at a time unless `--max-running N` asks for up to 64; served on one card or with a peer, a slot's
   cells and recurrent state come from the KV pool while it holds a conversation, beside one conversation of the whole context,
   and the window scratch is sized for N slots ([running](../running.md#concurrent-requests)). With `split` each slot holds the whole context's cells on every card: `--max-running N` sets the slots.
@@ -193,7 +200,7 @@ for Flash-Next ([video](../running.md#video)); frames decode on the CPU.
 
 - `--kv-resident` keeps the MTP drafter's own cache on the card (the block drafter's is a short window).
 - Slots whose windows fit 16 rows together (every slot in plain decoding, two slots of 8-row drafted windows) share one pass through the weights each round, and their block drafters run two blocks a pass; a window that does not fit takes a pass of its own. Prompt reads run per slot.
-- **Idle sleep** (`--idle-sleep`) has no cache to give back first: the driver moves all the GPU state, both cards' on two cards (peer or split), to RAM (one card: 3.8 s down, 1.7 s back; the split: 7.7 s and 3.6 s). The next greedy reply is the same as before the sleep.
+- **Idle sleep** (`--idle-sleep`) has no cache to give back first: the driver moves all the GPU state, both cards' on two cards (peer or split), to RAM (one card: 3.8 s down, 1.7 s back; the split: 7.7 s and 3.6 s). Where the driver cannot suspend a process (Windows) the engine moves the state itself, one card only: 26 GiB at a 262,144 context in 2.5 s down (2.2 s of it taking the page-locked RAM) and 0.8 s back on an RTX 5090. The RAM of a sleep is given back while the model is idle; a sleep that comes first, or any sleep with `--keep-sleep-ram` (those 26 GiB then stay taken while the model is awake), takes 0.6 s. The next greedy reply is the same as before the sleep.
 - A second card either reads long prompts (`peer`) or runs the later layers (`split`), never both; no second-card drafting.
 
 ## Speed

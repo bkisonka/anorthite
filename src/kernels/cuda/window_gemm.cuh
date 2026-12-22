@@ -132,11 +132,7 @@ __device__ __forceinline__ unsigned s8x2_bf16(unsigned x) {
     asm("cvt.rn.bf16x2.f32 %0, %1, %2;" : "=r"(h) : "f"(f1), "f"(f0));
     return h;
 }
-__device__ __forceinline__ unsigned bf16x2_mul(unsigned a, unsigned b) {
-    unsigned d;
-    asm("mul.rn.bf16x2 %0, %1, %2;" : "=r"(d) : "r"(a), "r"(b));
-    return d;
-}
+__device__ __forceinline__ unsigned bf16x2_mul(unsigned a, unsigned b) { return mul_bf16x2(a, b); }   // narrow_bf16.cuh
 __device__ __forceinline__ uint4 ld_nc16(const void* p) {
     uint4 v;
     asm volatile("ld.global.nc.v4.u32 {%0, %1, %2, %3}, [%4];" : "=r"(v.x), "=r"(v.y), "=r"(v.z), "=r"(v.w) : "l"(p));
@@ -161,9 +157,22 @@ __device__ __forceinline__ void ld_nc32(const void* p, uint4& lo, uint4& hi) {
 // with one bulk copy, completing on the stage's mbarrier: at these widths the card's power sets the speed, and a few
 // large copies cost far less of it than every thread's 16-byte copies (each its own L2 access)
 // (TM: the maps must stay in the parameter space, as the tensor copies read them: a grid constant)
+// Below compute capability 9.0 there are no such copies: a TM kernel is a trap there, and NVFP4 windows run the planning
+// kernels' blocks at every width (NT > 1 without TM, a trap from 9.0 on), the same sums in the same order.
 template <int F, int RS, int NM, int CH, int ST, int NT, int MW, int CS = 1, bool TM = false>
 __global__ void __launch_bounds__(Cfg<F, RS, NM, CH, ST>::kThreads * CS / MW, 1)
     wgemm_kernel(const __grid_constant__ std::conditional_t<TM, TmArgs, Args> p) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 900
+    if constexpr (TM) {
+        __trap();
+        return;
+    }
+#else
+    if constexpr (F == (int) Format::Nvfp4 && !TM && NT > 1) {
+        __trap();
+        return;
+    }
+#endif
     const Args& a = arg_of(p);
     const WMap* const wmap = maps_of(p);
     using C = Cfg<F, RS, NM, CH, ST>;

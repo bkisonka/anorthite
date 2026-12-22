@@ -106,3 +106,19 @@ The NVFP4 pack: [Hy4-flash packs](model-file/hy4-flash.md#hy4-flash-nvfp4-pack).
 ## Muse Glimmer 1.5 pack
 
 [Muse Glimmer 1.5 pack](model-file/museglimmer.md).
+## Ergo pack
+
+[Ergo pack](model-file/ergo.md).
+
+## Tokenizer models
+
+Every pack's tokenizer is BPE, and its `tokenizer/tokenizer.json` names the pre-tokenizer (`pre`), which the server and the engine
+take the rules from. Most are byte-level BPE behind that pre-tokenizer. Gemma 4 (`gemma4`) and Ergo (`ergo`) are SentencePiece's
+BPE: Hugging Face's BPE with byte fallback behind a normalizer that writes a space as U+2581. It has no pre-tokenizer, a piece
+starts as its characters, and a character outside the vocabulary as its byte tokens `<0xXX>` (type 6). Its tokens are spelled in
+the pack as the byte-level spelling of the text they stand for, so readers of the vocabulary take their bytes alike. An Ergo pack
+holds an added token that is not special (a run of spaces or newlines) as its literal text, and a merge names it by its bytes.
+U+2581 written in a request reads as a space inside a piece; beside a space it does not join it into one of those added tokens,
+as it does in Hugging Face's tokenizer. A pack built before 0.6.2 names the model `sentencepiece_bpe` in `tokenizer.json`; nothing
+reads that field.
+`tests/program/tokenizer_parity.py --hf TOKENIZER_JSON` checks both tokenizers against Hugging Face's `tokenizers`.

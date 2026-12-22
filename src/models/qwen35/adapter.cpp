@@ -54,6 +54,11 @@ public:
                                (long long) o.kv_resident);
             return 2;
         }
+        if (o.exact_tail < 0) {
+            basalt::log::error("basalt qwen35", "--exact-tail %lld: the prompt's last tokens read in decode windows, or 0 (none)",
+                               (long long) o.exact_tail);
+            return 2;
+        }
         int spec_limit = 16;
         if (o.spec_given && o.spec > 16 && !moe_) {
             core::ModelFile file;

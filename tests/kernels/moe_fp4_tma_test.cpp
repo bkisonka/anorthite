@@ -576,6 +576,11 @@ void print_hash(const char* name, const Run& r) {
 int main(int argc, char** argv) {
     int ndev = 0;
     if (cudaGetDeviceCount(&ndev) != cudaSuccess || ndev == 0) return 77;
+    int cc_major = 0;   // prefill::fp4 is built for the arch-specific 12.x target alone (below it the experts take MMQ)
+    if (cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, 0) != cudaSuccess || cc_major != 12) {
+        std::printf("moe_fp4_tma_test: compute capability %d, prefill::fp4 is 12.x's alone, skipped\n", cc_major);
+        return 77;
+    }
     const bool bench = argc > 1 && std::strcmp(argv[1], "--bench") == 0;
     if (!fp4::tma_fits(N, FF)) {
         std::printf("FAIL: %d / %d do not take the TMA kernels\n", N, FF);

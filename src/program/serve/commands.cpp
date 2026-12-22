@@ -4,6 +4,7 @@
 #include "basalt/log_text.hpp"
 #include "park_due.hpp"
 #include "state.hpp"
+#include "basalt/core/suspendable.hpp"
 #include "sleep_order.hpp"
 #include "trace_reply.hpp"
 #include "../cli/tokens.hpp"
@@ -229,6 +230,7 @@ Flow Runtime::dispatch() {
                 const BusyScope busy_scope("spill to disk");
                 if (spill_to_disk(false, 1) == 0) break;
             }
+            while (!got && !(got = try_next_line(line)) && basalt::core::suspendable::give_back_one()) {}
             if (got) break;
             if (parking || park_wait_ms > 0) {
                 park_wait_ms = 0;

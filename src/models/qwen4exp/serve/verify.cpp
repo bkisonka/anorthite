@@ -110,7 +110,7 @@ int Engine::init_verify() {
             split_drive.end[st] = st + 1 < n_stages ? split_at[(size_t) st] : g.n_layers;
             split_drive.cache_base[st] = drive.d.cache_base;
             split_drive.cache_slot_off[st] = drive.d.cache_slot_off;
-            split_drive.pcie_num[st] = pcie_num_of(o.pcie_frac);
+            split_drive.pcie_num[st] = o.diag_fixed_experts ? 0 : pcie_num_of(o.pcie_frac);
         }
         for (int st = 1; st < n_stages; ++st) {
             bool ok_s = false;
@@ -133,7 +133,7 @@ int Engine::init_verify() {
                                       gs.dev, (double) gs.ver.arena_held() / 1048576.0, (double) gs.window_arena_planned / 1048576.0);
                 split_drive.cache_base[st] = gs.cache.device_slot(0);
                 split_drive.cache_slot_off[st] = gs.cache.slot_offsets();
-                split_drive.pcie_num[st] = pcie_num_of(gs.pcie_frac);
+                split_drive.pcie_num[st] = o.diag_fixed_experts ? 0 : pcie_num_of(gs.pcie_frac);
             }
             if (!ok_s) {
                 basalt::log::error("basalt serve", "layer split, stage %d: %s", st + 1, err.c_str());

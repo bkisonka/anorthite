@@ -164,8 +164,10 @@ bool FileExpertSource::plan_cache_complement(
     // Under the Windows driver model (Windows, and WSL2, which reaches the GPU through the Windows driver) a
     // page-locked complement is bounded by what the machine will really pin, budget or not: free RAM is not that
     // bound, and an oversized pin leaves the allocations that follow to fail.  The complement takes at most 45% of
-    // total RAM there, under the page-lock ceiling.  A native Linux driver pins whatever RAM is free and charges no
-    // other limit, so there the pin is bounded by the free RAM above the reserve, as any RAM copy is.
+    // total RAM there, under the page-lock ceiling.  With one card under a driver that reports its budget
+    // (host_pin_one_card), what the allocation will pin is that bound: the 45% share was met by a second card's
+    // streams created after the pin.  A native Linux driver pins whatever RAM is free and charges no other limit, so
+    // there the pin is bounded by the free RAM above the reserve, as any RAM copy is.
     const bool wddm_pin = platform::kBoundHostRegistration || platform::gpu_memory_pages();
     if (wddm_pin && budget_bytes == 0 && pin && rank != nullptr && !rank->empty()) {
         basalt::platform::HostMemory hm;

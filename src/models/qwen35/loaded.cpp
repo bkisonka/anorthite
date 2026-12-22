@@ -4,6 +4,7 @@
 #include "basalt/core/alloc_granule.hpp"
 #include "basalt/kernels/nvfp4_planes.hpp"
 #include "basalt/core/start_refusal.hpp"
+#include "basalt/core/suspendable.hpp"
 #include "basalt/core/vmm.hpp"
 
 namespace basalt::models::qwen35 {
@@ -105,14 +106,14 @@ bool run_rope(const GgufFile& gg, dense::Geometry& g, const model::RopeFlags& ro
 
 Loaded::~Loaded() {
     model_.reset();
-    for (Block& b : blocks_) {
-        const core::OnDevice on(b.dev);
-        cudaFree(b.base);
+    for (auto& [dev, b] : blocks_) {
+        const core::OnDevice on(dev);
+        basalt::core::suspendable::free(b.base);
     }
     if (embd_) cudaFreeHost(embd_);
     if (embd_dev_) {
         const core::OnDevice on(embd_dev_id_);
-        cudaFree(embd_dev_);
+        basalt::core::suspendable::free(embd_dev_);
     }
     if (experts_dev_) cudaFree(experts_dev_);
 }
@@ -187,6 +188,7 @@ bool Loaded::plan_load(const model::LoadRequest& req, core::LoadPlan& reads, std
     // come from a pool (dense::Options::kv_pool); a layer split's later layers keep their cells on the cards that hold them.
     // There, and with --kv-resident, every slot holds its whole context from start: --kv-pool full|N is met already
     o.kv_pool = req.gpus.mode != program::GpuMode::Split && o.kv_resident == 0;
+    o.exact_tail = req.exact_tail;
     o.kv_floor = o.kv_pool ? req.kv_floor : 0;
     if (!o.kv_pool && req.kv_floor != 0)
         basalt::log::info("basalt qwen35", "--kv-pool %s: with %s every slot's cells for the whole --max-context are allocated at start and "
@@ -221,7 +223,7 @@ bool Loaded::plan_load(const model::LoadRequest& req, core::LoadPlan& reads, std
         const core::OnDevice on(main_dev);
         auto alloc_embd = [&](uint64_t b) -> void* {
             void* p = nullptr;
-            if (cudaMalloc(&p, b) != cudaSuccess) return nullptr;
+            if (basalt::core::suspendable::alloc(&p, b) != cudaSuccess) return nullptr;
             embd_dev_ = p;
             return p;
         };
@@ -495,12 +497,14 @@ bool Loaded::peer_place(const model::PeerPlacement& p, std::string&) {
 // sized; without room on that card the mode is refused.
 bool Loaded::plan_stage(const GgufFile& gg, const dense::Geometry& g, const model::GpuCards& gpus, std::string& err) {
     const int dev = gpus.cards[1].device;
-    // the prompt path's kernels are compiled for this build's own architecture only, and the peer's whole job
-    // here is the prompt split: -DPEER_ADA=ON / -DPEER_AMPERE=ON widen the expert kernels, which this model has
-    // none of. An older second card is refused rather than handed layers it has no kernel image for.
-    if (!core::cuda_cc_is_ours(gpus.cards[1].info.cc_major, gpus.cards[1].info.cc_minor)) {
+    // the prompt path's kernels are compiled for this build's own architectures only (its Blackwell one and 8.9; the
+    // start checks the build holds the card's), and the peer's whole job here is the prompt split: -DPEER_AMPERE=ON
+    // widens the expert kernels, which this model has none of. An older second card is refused rather than handed
+    // layers it has no kernel image for.
+    const int pmaj = gpus.cards[1].info.cc_major, pmin = gpus.cards[1].info.cc_minor;
+    if (!core::cuda_cc_is_ours(pmaj, pmin) && !(pmaj == 8 && pmin == 9)) {
         err = "gpu-mode peer: " + gpus.cards[1].label + " reads no prompt layers; they run on " +
-              core::cuda_cc_name() + " only";
+              core::cuda_cc_name() + " or sm_89 only";
         return false;
     }
     {
@@ -708,9 +712,8 @@ size_t Loaded::reserve_block(const GgufFile& gg, const dense::Options& o, int lo
         if (on_card(t.name, o, lo, hi)) bytes += weight_bytes(t);
     int dev = 0;
     cudaGetDevice(&dev);
-    Block b;
-    b.dev = dev;
-    if (cudaMalloc((void**) &b.base, bytes) != cudaSuccess) {
+    Block& b = blocks_[dev];
+    if (basalt::core::suspendable::alloc((void**) &b.base, bytes) != cudaSuccess) {
         (void) cudaGetLastError();
         err = "qwen35: out of device memory for " + std::to_string((unsigned long long) (bytes >> 20)) + " MiB of weights on CUDA" +
               std::to_string(dev);

@@ -15,6 +15,7 @@ constexpr int kThreads = 256;
 constexpr int kWarps = kThreads / 32;
 constexpr double kFlopPerMma = 2.0 * 16.0 * 8.0 * 32.0;
 
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 1000
 __device__ __forceinline__ void mma_w4a8(float* c, unsigned a0, unsigned a1, unsigned a2, unsigned a3, unsigned b0,
                                          unsigned b1, unsigned sfa, unsigned sfb) {
     constexpr unsigned short kBid = 0;
@@ -25,8 +26,12 @@ __device__ __forceinline__ void mma_w4a8(float* c, unsigned a0, unsigned a1, uns
                  : "r"(a0), "r"(a1), "r"(a2), "r"(a3), "r"(b0), "r"(b1), "r"(sfa), "h"(kBid), "h"(kTid), "r"(sfb),
                    "h"(kBid), "h"(kTid));
 }
+#endif
 
 __global__ void __launch_bounds__(kThreads) mma_peak_kernel(float* __restrict__ out, unsigned long long iters) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1000
+    __trap();   // no block-scaled mma there (run_mma_peak_bench launches nothing)
+#else
     float c[kChains][4] = {};
     const unsigned a0 = 0x38383838u, a1 = 0x38383838u, a2 = 0x38383838u, a3 = 0x38383838u;
     const unsigned b0 = 0x08080808u, b1 = 0x08080808u;
@@ -39,6 +44,7 @@ __global__ void __launch_bounds__(kThreads) mma_peak_kernel(float* __restrict__ 
 #pragma unroll
     for (int k = 0; k < kChains; ++k) sum += c[k][0] + c[k][1] + c[k][2] + c[k][3];
     out[(size_t) blockIdx.x * blockDim.x + threadIdx.x] = sum;
+#endif
 }
 
 }  // namespace
@@ -48,6 +54,10 @@ void run_mma_peak_bench() {
     if (cudaGetDevice(&dev) != cudaSuccess) basalt::throw_runtime("cudaGetDevice failed");
     cudaDeviceProp prop{};
     if (cudaGetDeviceProperties(&prop, dev) != cudaSuccess) basalt::throw_runtime("cudaGetDeviceProperties failed");
+    if (prop.major < 10) {
+        std::printf("MMA PEAK mxf8f6f4: skipped, the device has no block-scaled mma\n");
+        return;
+    }
     const int max_blocks = prop.multiProcessorCount * 8;
     float* d_out = nullptr;
     if (cudaMalloc(&d_out, (size_t) max_blocks * kThreads * sizeof(float)) != cudaSuccess)

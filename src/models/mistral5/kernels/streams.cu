@@ -7,6 +7,7 @@
 
 #include "basalt/kernels/bf16_bits.hpp"
 #include "basalt/kernels/pdl.hpp"
+#include "basalt/kernels/tma_device.hpp"
 #include "basalt/prefill/mxfp8_scale.cuh"
 #include "basalt/throw.hpp"
 #include "../../../kernels/cuda/sm_count_cache.hpp"
@@ -18,6 +19,15 @@
 #include <cuda_runtime.h>
 
 #include <cstdint>
+
+// Thread-block clusters exist from compute capability 9.0: below it the cluster kernel traps and stream_step runs a block a
+// row at every row count (the same bits).
+#if defined(BASALT_ARCH_BELOW_SM90) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 900)
+#define STEP_CLUSTER_DIMS
+#define STEP_NO_CLUSTER 1
+#else
+#define STEP_CLUSTER_DIMS __cluster_dims__(kSplit, 1, 1)
+#endif
 
 namespace basalt::models::mistral5 {
 namespace {
@@ -142,8 +152,13 @@ __device__ __forceinline__ void step(const StepArgs& a, int r, int slice) {
 }
 
 template <int Width>
-__global__ void __cluster_dims__(kSplit, 1, 1) __launch_bounds__(kThreads) step_kernel(const StepArgs a) {
+__global__ void STEP_CLUSTER_DIMS __launch_bounds__(kThreads) step_kernel(const StepArgs a) {
+#ifdef STEP_NO_CLUSTER
+    (void) a;
+    __trap();
+#else
     step<Width>(a, blockIdx.y, blockIdx.x);
+#endif
 }
 
 // step_kernel for many rows: a row a block of kSplit * kThreads threads (no cluster), slice b of it threads b * kThreads ..
@@ -532,7 +547,7 @@ void stream_step(float* streams, const float* update, const float* update2, cons
             return cudaDeviceGetAttribute(&out, cudaDevAttrMultiProcessorCount, d) == cudaSuccess;
         }) : 0;
         const bool rows_sat = sms > 1 ? (int64_t) rows * kSplit > 2 * (int64_t) sms : rows >= 256;
-        if (rows_sat)
+        if (rows_sat || !bk::tma_device())   // no clusters below sm_90: a block a row (the same bits)
             bk::launch_pdl(step_rows_kernel<false>, dim3((unsigned) rows), dim3(kSplit * kThreads), 0, (cudaStream_t) stream, a);
         else {
             auto kernel = width == 3072 ? step_kernel<3072> : step_kernel<0>;

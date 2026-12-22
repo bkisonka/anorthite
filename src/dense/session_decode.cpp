@@ -425,7 +425,8 @@ std::string Session::info_words() const {
     const uint64_t host_vision = m_.encoder ? m_.encoder->weights_bytes() : 0;
     return kv + " gpu_weight_bytes=" + std::to_string(m_.o.gpu_weight_bytes) + " host_weight_bytes=0 host_embedding_bytes=" + std::to_string(m_.o.host_embedding_bytes) +
            " host_vision_bytes=" + std::to_string(host_vision) +
-           " " + program::spill_words({}) + (block_ ? " drafter=block" : drafter_ ? " drafter=mtp" : "");
+           " " + program::spill_words({}) + (block_ ? " drafter=block" : drafter_ ? " drafter=mtp" : "") +
+           (core::suspendable::available() ? " sleep=engine" : "");
 }
 
 // The last window's accepted rows go into the recurrent state once the next call says where it starts.
@@ -574,7 +575,7 @@ bool Session::lp_buffers(std::string& err) {
     if (lp_buf_) return true;
     const size_t f = kernels::row_logprobs_scratch_floats(kWindow, g_.n_vocab) + (size_t) kWindow * (kernels::kLogprobStride + 1);
     void* v = nullptr;
-    if (cudaMalloc(&v, f * sizeof(float)) != cudaSuccess) { err = "out of device memory for logprobs"; return false; }
+    if (basalt::core::suspendable::alloc(&v, f * sizeof(float)) != cudaSuccess) { err = "out of device memory for logprobs"; return false; }
     owned_.emplace_back(v);
     lp_buf_ = (float*) v;
     return true;

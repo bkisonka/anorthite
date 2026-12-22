@@ -22,6 +22,21 @@ const Kernel& nvfp4_swiglu() {
 // Each warp loads activations for two row tiles and uses the same weight fragments across up to
 // 32 columns. Wider windows use two warps per row tile. Each sum keeps its original K order. The tensor cores run
 // a tile's columns whether rows fill them or not, so there is a kernel for every 8 columns up to 32, then every 16.
+const Kernel& nvfp4_plain(int nt) {
+    static const Kernel k2 = make_kernel<F, 64, 1, CH, ST, 2, MW>(), k4 = make_kernel<F, 64, 1, CH, ST, 4, MW>(),
+                        k8 = make_kernel<F, 64, 1, CH, ST, 8, MW>();
+    return nt > 4 ? k8 : nt > 2 ? k4 : nt > 1 ? k2 : nvfp4();
+}
+
+const Kernel& nvfp4_swiglu_plain(int nt) {
+    static const Kernel k2 = make_kernel<F, 32, 2, CH, ST, 2, MW>(), k4 = make_kernel<F, 32, 2, CH, ST, 4, MW>(),
+                        k8 = make_kernel<F, 32, 2, CH, ST, 8, MW>();
+    return nt > 4 ? k8 : nt > 2 ? k4 : nt > 1 ? k2 : nvfp4_swiglu();
+}
+
+// every window: RS_W rows a block, MW_W row tiles a warp, so a warp's activation loads serve MW_W tiles of weights (the
+// loads, not the products, set a card's power at these widths), the weights staged by tensor copies; past 16 rows two
+// warps split a tile's columns; the same sums in the same order
 constexpr int RS_W = 128, MW_W = 2, RS_WG = 64;
 const Kernel& nvfp4_wide(int nt) {
     static const Kernel k1 = make_kernel<F, RS_W, 1, CH, ST, 1, MW_W, 1, true>(),

@@ -2,7 +2,7 @@
 // same experts on the main card's MMQ products and a double-precision CPU reference, at the routed-expert geometry of a
 // large MoE (4096 x 2048, six experts a token). Half the experts sit in the second card's memory, half in pinned host
 // memory. Checks every row, the rows' independence from how the share cuts its launches, and prints the products' rates
-// on each card. Exit 77 without two GPUs.
+// on each card. With one GPU the share's card is the main card itself (its kernels and bookkeeping, no second link).
 #include "basalt/core/alloc_granule.hpp"
 #include "basalt/core/card_link.hpp"
 #include "basalt/core/device.hpp"
@@ -42,10 +42,12 @@ constexpr ggml_type kGu = GGML_TYPE_Q2_K, kDown = GGML_TYPE_Q3_K;
 
 int main() {
     int n_dev = 0;
-    if (cudaGetDeviceCount(&n_dev) != cudaSuccess || n_dev < 2) {
-        std::printf("peer_share_parity: needs two GPUs, skipped\n");
+    if (cudaGetDeviceCount(&n_dev) != cudaSuccess || n_dev < 1) {
+        std::printf("peer_share_parity: no CUDA device, skipped\n");
         return 77;
     }
+    const int peer_dev = n_dev > 1 ? 1 : 0;
+    std::printf("peer_share_parity: the share on card %d (%d cards)\n", peer_dev, n_dev);
     try {
         std::mt19937 rng(7);
         const Geo g;
@@ -108,7 +110,7 @@ int main() {
         // the second card's copy of the first half; the second half in pinned host memory
         std::vector<uint8_t*> peer_blob(E, nullptr);
         {
-            const basalt::core::OnDevice od(1);
+            const basalt::core::OnDevice od(peer_dev);
             for (int e = 0; e < E / 2; ++e) {
                 ck(cudaMalloc(&peer_blob[(size_t) e], g.stride), "peer blob");
                 cudaMemcpy(peer_blob[(size_t) e], blobs[(size_t) e].data(), g.bytes, cudaMemcpyHostToDevice);
@@ -166,7 +168,7 @@ int main() {
             d.launch_rows = c.rows;
             basalt::prefill::PeerShare share;
             std::string err;
-            if (!share.open(0, 1, d, err)) throw std::runtime_error(err);
+            if (!share.open(0, peer_dev, d, err)) throw std::runtime_error(err);
             cudaEvent_t a, b;
             cudaEventCreate(&a);
             cudaEventCreate(&b);
@@ -225,7 +227,7 @@ int main() {
             d.launch_rows = 2048;
             basalt::prefill::PeerShare share;
             std::string err;
-            if (!share.open(0, 1, d, err)) throw std::runtime_error(err);
+            if (!share.open(0, peer_dev, d, err)) throw std::runtime_error(err);
             basalt::prefill::PeerShare::Layer Lz = L;
             Lz.zero_copy = (mmq::read_past_bytes(kGu, N) == 0 && mmq::read_past_bytes(kDown, FF) == 0);
             cudaEvent_t a, b;
@@ -290,10 +292,10 @@ int main() {
                 dd.stage_bufs = 0;
                 basalt::prefill::PeerShare bad_share;
                 std::string bad_err;
-                if (bad_share.open(0, 1, dd, bad_err) || bad_err.empty()) ++fail;
+                if (bad_share.open(0, peer_dev, dd, bad_err) || bad_err.empty()) ++fail;
                 dd.stage_bufs = basalt::prefill::PeerShare::kMaxStageBufs + 1;
                 bad_err.clear();
-                if (bad_share.open(0, 1, dd, bad_err) || bad_err.empty()) ++fail;
+                if (bad_share.open(0, peer_dev, dd, bad_err) || bad_err.empty()) ++fail;
 
                 cudaEvent_t ev_ready = nullptr;
                 ck(cudaEventCreateWithFlags(&ev_ready, cudaEventDisableTiming), "ev_ready");
@@ -307,7 +309,7 @@ int main() {
                 for (int sb : {1, 3, 6}) {
                     dd.stage_bufs = sb;
                     basalt::prefill::PeerShare deep;
-                    if (!deep.open(0, 1, dd, err)) throw std::runtime_error(err);
+                    if (!deep.open(0, peer_dev, dd, err)) throw std::runtime_error(err);
                     if (deep.stage_capacity() != dd.stage_bufs * dd.launch_experts) ++fail;
                     bool deep_active = false;
                     bool cpu_copy_same = true;

@@ -36,6 +36,12 @@
 // where the section stands; a part built as a .cu of its own would load at its own first use, which can fall inside
 // a decode window.
 
+// Thread-block clusters exist from compute capability 9.0: below it (the 8.9 build, or a device pass under 9.0) the
+// fused window attention traps and attention_window runs the preparation, the split and the combine (the same bits).
+#if defined(BASALT_ARCH_BELOW_SM90) || (defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 900)
+#define INK_NO_CLUSTER 1
+#endif
+
 #include "attn_common.cuh"
 #include "attn_split.cuh"
 #include "attn_mma_kernel.cuh"
@@ -236,7 +242,7 @@ void attention_window(const AttnPrep& pa, const AttnArgs& a, int rows, int64_t m
     if (rows <= 0) return;
     const int fused_splits = (int) std::max<int64_t>(1, (max_keys + kUnit - 1) / kUnit);
     if (!a.int8 || rows > kFusedRows || fused_splits > kClusterSplits || a.q8 == nullptr || a.seg.at.n > 0 ||
-        a.seg.at_d != nullptr || mma_decode(a, rows, max_keys)) {
+        a.seg.at_d != nullptr || mma_decode(a, rows, max_keys) || !cluster_device()) {
         decode_prepare(pa, rows, stream);
         attention_decode(a, rows, max_keys, scratch, nullptr, stream);
         return;

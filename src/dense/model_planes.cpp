@@ -1,6 +1,7 @@
 // src/dense/model_planes.cpp - the dense stack's weights in the forms decode windows read: the block drafter's matrices and a
 // routed-expert model's dense matrices as planes on the window gemm.
 #include "internal.hpp"
+#include "basalt/core/suspendable.hpp"
 
 #include "basalt/core/device_copy.hpp"
 #include "basalt/kernels/moe_ffn.hpp"
@@ -45,7 +46,7 @@ bool decode_drafter(Model& m, std::string& err) {
     auto copy = [&](Linear& l) -> bool {
         if (!q8(l)) return true;
         void* p = nullptr;
-        if (cudaMalloc(&p, bytes(l)) != cudaSuccess) return false;
+        if (basalt::core::suspendable::alloc(&p, bytes(l)) != cudaSuccess) return false;
         m.owned.push_back(p);
         const void* w = l.w;
         const int rows = l.rows, cols = l.cols;
@@ -64,7 +65,7 @@ bool decode_drafter(Model& m, std::string& err) {
         const size_t n = bytes(l);
         tmp_bytes = std::max(tmp_bytes, n);
         void* sc = nullptr;
-        if (cudaMalloc(&sc, 16) != cudaSuccess) return false;
+        if (basalt::core::suspendable::alloc(&sc, 16) != cudaSuccess) return false;
         m.owned.push_back(sc);
         void* w = const_cast<void*>(l.w);
         const int rows = l.rows, cols = l.cols;
@@ -86,8 +87,8 @@ bool decode_drafter(Model& m, std::string& err) {
             for (Linear* l : {&D.k, &D.v}) {
                 void* p = nullptr;
                 void* sc = nullptr;
-                if (!q8(*l) || cudaMalloc(&p, kernels::nvfp4p::bytes(l->rows, l->cols)) != cudaSuccess ||
-                    cudaMalloc(&sc, 16) != cudaSuccess) {
+                if (!q8(*l) || basalt::core::suspendable::alloc(&p, kernels::nvfp4p::bytes(l->rows, l->cols)) != cudaSuccess ||
+                    basalt::core::suspendable::alloc(&sc, 16) != cudaSuccess) {
                     ok = false;
                     break;
                 }
@@ -191,7 +192,7 @@ bool decode_planes(Model& m, std::string& err) {
         const size_t n = l.w ? (size_t) q8_planes_bytes(l.type, l.rows, l.cols) : 0;
         if (n == 0) return;
         void* p = nullptr;
-        if (cudaMalloc(&p, n) != cudaSuccess) {
+        if (basalt::core::suspendable::alloc(&p, n) != cudaSuccess) {
             ok = false;
             return;
         }

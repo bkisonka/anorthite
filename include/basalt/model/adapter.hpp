@@ -104,8 +104,8 @@ struct LoadRequest {
     int sessions = 1;                 ///< sessions the model will be asked for (its slots)
     bool vision = false;              ///< --vision: requests may carry images (each slot keeps buffers for one)
     std::string expert_profile;       ///< the routing order of the experts (empty: the file's own order)
-    std::string expert_profile_save;  ///< nonempty: learn from the serving session's decode lookups
-    double expert_profile_save_min = 0;
+    std::string expert_profile_save;  ///< where the model saves the order it learned (empty: nowhere)
+    double expert_profile_save_min = 10.0;   ///< minutes between saves while it runs (0: at the end only)
     int expert_cache = 0;             ///< VRAM expert slots over all layers (0 or -1: from the free memory)
     uint64_t resident_budget = 0;     ///< bytes the RAM tier may take (0: from the free memory)
     int pool_workers = 0;             ///< CPU pool workers (0: the start-up pick, program::auto_pool_workers)
@@ -135,6 +135,7 @@ struct LoadRequest {
     int64_t kv_resident = 0;          ///< --kv-resident: K/V cells per attention layer kept in VRAM (0: all)
     int64_t kv_floor = 0;             ///< --kv-pool: the KV held from start as a floor, in tokens (core::kKvFloorFull: all of it); 0: none, the pool is elastic
     int diag_rows = 0;                ///< diagnostic: rows of one forward call of a prompt (0: the model's own chunk)
+    int64_t exact_tail = 0;           ///< --exact-tail: the prompt's last N tokens through decode windows (0: prompt chunks)
     bool diag_mtp_drafter = false;    ///< diagnostic: a dense pack's MTP layer drafts even where it also has a block drafter
     int64_t prompt_cache_every = 0;   ///< token interval for checkpoints inside a long prompt (0: off)
     bool reproducible = false;        ///< avoid placement decisions based on transfer completion times

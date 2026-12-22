@@ -18,7 +18,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 LIMIT = 1000
 
 SOURCE = frozenset({".c", ".h", ".cpp", ".hpp", ".cu", ".cuh", ".inc", ".in", ".py", ".js", ".cjs", ".css", ".html",
-                    ".sh", ".cmake", ".yml", ".toml", ".jinja", ".manifest"})
+                    ".sh", ".bat", ".cmake", ".yml", ".toml", ".jinja", ".manifest"})
 SOURCE_NAMES = frozenset({"CMakeLists.txt", "Dockerfile", "pytest.ini"})
 DATA = frozenset({".json", ".md", ".txt", ".ids", ".prof", ".tsv", ".allow", ".lock",  # documents, fixtures, lists
                   ".svg", ".png", ".ico", ".webp", ".gif", ".woff2", ".mp4", ".webm"})  # images, fonts, video
@@ -45,6 +45,17 @@ OWN = frozenset({
 })
 
 
+# The older-card ports' long files (Ex3c4Def/basalt_ada's 8.9 forms and this fork's 8.6 ones), which hold a kernel's
+# forms for every architecture side by side. They stay as the ports wrote them so a merge of the port stays mechanical.
+PORTS = frozenset({
+    "src/prefill/fp4_dense.cu",
+    "src/models/qwen4exp/kernels/hc_fused_ada.cu",
+    "src/kernels/cuda/gdn_window.cu",
+    "src/prefill/i8_gemm.cu",
+    "tests/models/qwen4exp/kernels/mid_chain_parity.cpp",
+})
+
+
 def kind(path: str) -> str | None:
     """"source", "data", or None for a file neither list names."""
     name = path.rsplit("/", 1)[-1]
@@ -65,7 +76,7 @@ def under(path: str, entry: str) -> bool:
 
 
 def vendored(path: str) -> bool:
-    return path not in OWN and any(under(path, v) for v in VENDORED)
+    return path in PORTS or (path not in OWN and any(under(path, v) for v in VENDORED))
 
 
 def line_count(path: pathlib.Path) -> int:

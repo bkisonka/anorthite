@@ -124,7 +124,8 @@ std::string wait_abort_text(unsigned long long code) {
     std::snprintf(buf, sizeof buf, "%s: kind %u, line %u, block %u",
                   who == kWaitMidChain ? "mid chain" : who == kWaitCommitFinisher ? "commit finisher"
                   : who == kWaitHostRelease ? "released by the host"
-                  : who == kWaitHostAnswer ? "the host's answer" : "device wait",
+                  : who == kWaitHostAnswer ? "the host's answer"
+                  : who == kWaitHcRead ? "hc read" : "device wait",
                   (unsigned) (code >> 48) & 0xffu, (unsigned) (code >> 32) & 0xffffu, (unsigned) code);
     return buf;
 }

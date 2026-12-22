@@ -488,6 +488,13 @@ __device__ __forceinline__ void prefetch_l2(const uint8_t* p, int bytes, int tid
 
 template<unsigned Threads = 256, typename... KArgs, typename... Args>
 void launch_dependent_smem(void (*kernel)(KArgs...), dim3 grid, size_t smem, cudaStream_t s, Args... args) {
+#if defined(PDL_LAUNCH)
+    // without griddepcontrol the programmatic edge only adds scheduling latency
+    if (!pdl_kernel_ok((const void*) kernel)) {
+        kernel<<<grid, 256, smem, s>>>(args...);
+        return;
+    }
+#endif
     cudaLaunchAttribute at[1];
     at[0].id = cudaLaunchAttributeProgrammaticStreamSerialization;
     at[0].val.programmaticStreamSerializationAllowed = 1;

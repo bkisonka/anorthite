@@ -1,6 +1,7 @@
 // tests/model/memory_plan_test.cpp - the memory section of --gpu-plan: the largest-context search, the verdict, the JSON
 // memory_json builds from a planner's answer, and the multi-card steps every planner shares (plan_split's cut and each
 // card's part, plan_peers' deal) over made-up lists of up to 8 cards (a planner of a made-up model here; CPU only).
+#include "basalt/build_archs.hpp"
 #include "basalt/core/alloc_granule.hpp"
 #include "basalt/model/adapter.hpp"
 #include "basalt/model/memory_plan.hpp"
@@ -490,22 +491,20 @@ int main() {
         CHECK(gdn_keep_heads(g, 1000e9, 100e9) == 0);
         CHECK(gdn_stream_saving(1e6, 600e9, 400e9, 1) > 0.0);
         CHECK(gdn_stream_saving(1e6, 600e9, 400e9, 8) < 0.0);
-        // the GDN split only on a peer of this build's compute capability
+        // the GDN split only on a peer of this build's compute capabilities
+        const bool ada = basalt::build_has_arch(8, 9);
         CHECK(gdn_peer_cc_supported(basalt::core::kCudaCCMajor, basalt::core::kCudaCCMinor));
-        CHECK(!gdn_peer_cc_supported(8, 9) && !gdn_peer_cc_supported(8, 6) && !gdn_peer_cc_supported(8, 0));
+        const bool ampere = basalt::build_has_arch(8, 6);   // this fork: 8.6 is a whole architecture, as 8.9 is
+        CHECK(gdn_peer_cc_supported(8, 9) == ada && gdn_peer_cc_supported(8, 6) == ampere && !gdn_peer_cc_supported(8, 0));
         CHECK(!gdn_peer_cc_supported(0, 0));
-        // compiled peer cubins follow PEER_ADA / PEER_AMPERE build options
+        // compiled peer cubins follow the build's architectures and the PEER_AMPERE option
         CHECK(basalt::core::cuda_cc_peer_compiled(basalt::core::kCudaCCMajor, basalt::core::kCudaCCMinor));
         CHECK(!basalt::core::cuda_cc_peer_compiled(7, 5) && !basalt::core::cuda_cc_peer_compiled(0, 0));
-#ifdef BASALT_PEER_ADA
-        CHECK(basalt::core::cuda_cc_peer_compiled(8, 9));
-#else
-        CHECK(!basalt::core::cuda_cc_peer_compiled(8, 9));
-#endif
+        CHECK(basalt::core::cuda_cc_peer_compiled(8, 9) == ada);
 #ifdef BASALT_PEER_AMPERE
         CHECK(basalt::core::cuda_cc_peer_compiled(8, 6) && basalt::core::cuda_cc_peer_compiled(8, 0));
 #else
-        CHECK(!basalt::core::cuda_cc_peer_compiled(8, 6) && !basalt::core::cuda_cc_peer_compiled(8, 0));
+        CHECK(basalt::core::cuda_cc_peer_compiled(8, 6) == ampere && !basalt::core::cuda_cc_peer_compiled(8, 0));
 #endif
         constexpr uint64_t kTier = 512 * kMiB, kPin = 640 * kMiB, kSplit = 300 * kMiB, kPrompt = 200 * kMiB;
         using basalt::models::qwen4exp::engine_local::peer_keep_bytes;

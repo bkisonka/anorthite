@@ -207,6 +207,14 @@ void launch_encoded_segments(const Read& r, Scratch s, cudaStream_t stream, bool
     const int m = r.in.columns;
     using D = SmallDownSchedule<Sg, T, Stages>;
     const auto launch_down = [&]<bool CompactX>() {
+        if (!tma_device()) {   // below 9.0: the cp.async down product, no tensor maps
+            constexpr auto kernel = down_small_cp<Sg, T, Stages>;
+            const int bytes = prepare_shared<D::kStorageBytes, kernel, true>();
+            const dim3 grid(G::kRank / D::kBlockRows * Sg::kSegmentPartitions, div_up(m, T));
+            kernel<<<grid, D::kThreads, bytes, stream>>>(s.codes, m, r.down.codes, s.partials);
+            return;
+        }
+    const auto launch_down = [&]<bool CompactX>() {
         constexpr int ActRows = CompactX ? 8 : D::kBlockTokens;
         const Fp8TmaDescriptors maps{fp8_tma_map(s.codes, m, G::kTotal, ActRows, D::kBlockK),
                                      fp8_tma_map(r.down.codes, G::kRank, G::kTotal, D::kBlockRows, D::kBlockK)};

@@ -11,6 +11,7 @@
 #include "basalt/core/shipped_profiles.hpp"
 #include "basalt/kernels/cpu/exl3_cpu.hpp"
 #include "basalt/kernels/exl3_kernels.hpp"
+#include "basalt/models/qwen4exp/prefill/prefill.hpp"
 #include "basalt/models/qwen4exp/shared_names.hpp"
 #include "basalt/platform/compiler.hpp"
 #include "basalt/platform/file.hpp"
@@ -24,6 +25,8 @@
 #include "models/qwen4exp/adapter.hpp"
 #include "models/qwen4exp/cli/kv_batch.hpp"
 #include "models/qwen4exp/meta.hpp"
+
+#include <algorithm>
 
 namespace basalt::models::qwen4exp {
 
@@ -218,17 +221,25 @@ int run_engine(Options& o, std::vector<program::GpuCard>& chosen_cards) {
     if (o.gpus.mode == basalt::program::GpuMode::Peer) {
         o.peer_devices = o.gpus.peers();
         o.peer_device = o.peer_devices.front();
+        // A Blackwell main card with an older tier card (no FP4 tensor cores): the main card keeps its FP4 prompt
+        // kernels and the tier card reads no prompt layers (split_plan). Set before anything sizes the prompt path.
+        const auto& cards = o.gpus.cards;
+        const bool older_tier = !cards.empty() && cards.front().info.cc_major >= 12 &&
+                                std::any_of(cards.begin() + 1, cards.end(), [](const basalt::model::GpuCards::Card& c) {
+                                    return c.info.cc_major > 0 && c.info.cc_major < 12;
+                                });
+        if (older_tier) basalt::prefill::Prefill::fp4_by_main_card();
     }
     // the prompt-time layer split over the expert tier cards (PromptStage), every card a stage; with slots a read splits
     // only while no slot decodes
     bool split_want = o.serve && o.peer_device >= 1;
-    // a stage reads its layers with the prompt kernels of the main card: a PEER_ADA build has an older card's kernels only for
-    // the expert tier, so such a peer holds experts and no prompt layers
+    // a stage reads its layers with the prompt kernels, built for every architecture of this build but PEER_AMPERE's, whose
+    // kernels are the expert tier's alone: such a peer holds experts and no prompt layers
     for (const int d : o.peer_devices) {
         int major = 0, minor = 0;
         if (split_want && cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, d) == cudaSuccess &&
             cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, d) == cudaSuccess &&
-            !basalt::core::cuda_cc_is_ours(major, minor)) {
+            !basalt::core::cuda_cc_engine_compiled(major, minor)) {
             basalt::core::log_prompt_split_off("basalt generate", "CUDA" + std::to_string(d) + " is sm_" +
                                                                       std::to_string(major * 10 + minor) +
                                                                       ", the prompt layers' kernels are " +

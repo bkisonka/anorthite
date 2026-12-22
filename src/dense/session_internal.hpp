@@ -10,6 +10,7 @@
 #include "basalt/core/expert_map.hpp"
 #include "basalt/core/head_draws.hpp"
 #include "basalt/core/on_device.hpp"
+#include "basalt/core/suspendable.hpp"
 #include "basalt/core/window_sync.hpp"
 #include "basalt/kernels/logprobs.hpp"
 #include "basalt/kernels/sampler.hpp"
@@ -101,6 +102,8 @@ public:
     int prefill_window_rows() const override { return m_.split || m_.prompt_split ? 0 : kChunk; }
     // session_prompt.cpp
     Result prefill_chunk(const model::PrefillRequest& r) override;
+    Result read_chunks(const model::PrefillRequest& r);
+    Result read_windows(const model::PrefillRequest& r, int from);
 
     bool reads_patches() const override { return m_.encoder != nullptr; }
     Result encode_image(const uint8_t* data, size_t bytes, std::vector<float>& rows, int& n_rows, model::ImageGrid& grid) override;
@@ -184,7 +187,7 @@ private:
     void draw(int T, cudaStream_t stream);
 
     struct DevFree {
-        void operator()(void* p) const { cudaFree(p); }
+        void operator()(void* p) const { basalt::core::suspendable::free(p); }
     };
 
     static constexpr int kHistoryCap = 4096;

@@ -310,8 +310,10 @@ them already. A step that still finds no room is refused.
 ## Sleep: `--idle-sleep`
 
 After the given seconds without requests, the engine frees its VRAM (the driver moves the GPU state to host memory). The process and its
-RAM copy of the experts stay (a dense model has no cache to give back first: the driver moves all its GPU state, both cards' on two cards). The next request wakes it in seconds. Linux only. The server stays awake when the GPU state would not fit in
-free RAM with 8 GiB to spare. `--idle-unload` ends the process instead. With several models loaded at once, each sleeps or
+RAM copy of the experts stay (a dense model has no cache to give back first: the driver moves all its GPU state, both cards' on two cards). The next request wakes it in seconds. Where the driver cannot suspend a process (Windows), a model whose engine moves its own state sleeps the same way:
+Qwen3.8-27B copies its weights, K/V and session state to page-locked RAM, releases their VRAM and puts them back at the same addresses,
+so the conversation in the slot is still there and nothing is read again; the other models stay awake there. Most of such a sleep is taking the page-locked RAM; `--keep-sleep-ram` keeps it after the first sleep, so later sleeps only copy, and that RAM stays taken while the model is awake. The server stays awake when the GPU state would not fit in
+free RAM with 8 GiB to spare. `POST /v1/sleep` puts a model to sleep at once (`{"model": "..."}` names one of several; 409 while a request runs or when it cannot sleep); upstream's `POST /sleep` and `POST /wake` are below. `--idle-unload` ends the process instead. With several models loaded at once, each sleeps or
 unloads after its own idle time.
 
 For a desktop that must release VRAM even when RAM is full, set both timers.

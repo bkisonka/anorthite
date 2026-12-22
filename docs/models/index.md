@@ -38,3 +38,5 @@ answers and what it does not is on its [page](glm-5-3-flash.md), in
 [Not measured](glm-5-3-flash.md#not-measured) - including its number in the [BF16 gate](../precision/quality.md) next to
 the engine measured against llama.cpp over the same IQ1_S bytes, and what its expert tier does to the
 reproducibility of any measurement in this table.
+
+**Experimental: Ergo** (`ergo`, [guide](ergo.md)). Amazon's 1.1 trillion parameter model, built into a pack from the NVFP4 release with `convert.py`. Its experts (567 GiB) stay in RAM and in the file, so it writes about one token a second; one card, or a second one that computes the most used experts (`gpu-mode peer`), one conversation, no drafter, no images.

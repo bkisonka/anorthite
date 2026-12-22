@@ -11,6 +11,7 @@
 // ldmatrix) follows FlashAttention-2 as llama.cpp's fattn-mma-f16 lays it out (MIT). The softmax is online, in fp32,
 // base 2 (the hardware's ex2); a row's output is multiplied by sigmoid of its gate as it is stored.
 #include "basalt/kernels/pdl.hpp"
+#include "basalt/kernels/tma_device.hpp"
 #include "basalt/models/museglimmer/kernels.hpp"
 #include "basalt/throw.hpp"
 #include "kv_fp4.cuh"
@@ -61,6 +62,7 @@ __device__ __forceinline__ float ex2(float x) {
     asm("ex2.approx.ftz.f32 %0, %1;" : "=f"(y) : "f"(x));
     return y;
 }
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 900   // attn_prompt_kernel's barriers and tensor copies
 __device__ __forceinline__ void bar_init(uint64_t* b, unsigned n) {
     asm volatile("mbarrier.init.shared::cta.b64 [%0], %1;\n" ::"r"(su32(b)), "r"(n));
 }
@@ -89,6 +91,8 @@ __device__ __forceinline__ void tma2(void* dst, const void* map, int c0, int c1,
                  "l"(map), "r"(c0), "r"(c1), "r"(su32(b))
                  : "memory");
 }
+
+#endif
 
 // A tensor map as a kernel argument (as fp4_dense.cu: the bytes at the alignment the hardware needs)
 struct alignas(64) MapArg {
@@ -222,6 +226,9 @@ struct Cfg {
 template <int KF, int kKeys, int kStages, int kRawStages, bool kSlabs>
 __global__ void __launch_bounds__(Cfg<KF, kKeys, kStages, kRawStages>::kThreads, 1)
     attn_prompt_kernel(const __grid_constant__ PromptArgs a, int rows) {
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 900
+    __trap();   // never launched below compute capability 9.0 (attn_prompt_ada_kernel)
+#else
     using C = Cfg<KF, kKeys, kStages, kRawStages>;
     static constexpr bool kPipe = C::kPipe;
     static_assert(!kSlabs || (C::kDirect && !kPipe));
@@ -583,7 +590,10 @@ __global__ void __launch_bounds__(Cfg<KF, kKeys, kStages, kRawStages>::kThreads,
                             o[dt][2 * e + 1] * inv * (1.0f / (1.0f + expf(-gv.y))));
         }
     }
+#endif
 }
+
+#include "attn_prompt_ada.cuh"
 
 using EncodeFn = CUresult (*)(CUtensorMap*, CUtensorMapDataType, cuuint32_t, void*, const cuuint64_t*, const cuuint64_t*,
                               const cuuint32_t*, const cuuint32_t*, CUtensorMapInterleave, CUtensorMapSwizzle,
@@ -752,6 +762,25 @@ bool try_launch_raw_staged(const AttnPrompt& p, PromptArgs a, int rows, int G, c
     return true;
 }
 
+// launch() below compute capability 9.0: the same tiles of kKeys keys, kRing of them ahead
+template <int KF, int kKeys, int kRing>
+void launch_ada(PromptArgs a, int rows, int G, cudaStream_t st) {
+    using C = AdaCfg<KF, kKeys, kRing>;
+    static_assert(C::smem() <= 99 * 1024, "one block an SM");
+    SegKv& kv = a.kv;
+    const int64_t cb = kv_cell_bytes((KvType) KF, a.sh.n_kv, HD);
+    if (kv.cs == 0) kv.cs = cb;
+    if (kv.vcs == 0) kv.vcs = cb;
+    if (a.sh.window > 0 && kv.cap % kKeys != 0)
+        throw std::runtime_error("museglimmer attn_prompt: a ring of part tiles (ring_cells)");
+    const int cells = (int) std::min<int64_t>(kv.cap, a.pos0 + rows);
+    const dim3 grid((unsigned) shape(a, rows, G, kAdaConsumers));
+    const auto kernel = attn_prompt_ada_kernel<KF, kKeys, kRing>;
+    cudaFuncSetAttribute(kernel, cudaFuncAttributeMaxDynamicSharedMemorySize, (int) C::smem());
+    bk::launch_pdl(kernel, grid, dim3(C::kThreads), C::smem(), st, a, rows, cells);
+
+}
+
 }  // namespace
 
 void attn_prompt(const AttnPrompt& p, int rows, void* stream) {
@@ -766,23 +795,31 @@ void attn_prompt(const AttnPrompt& p, int rows, void* stream) {
     a.q = p.q, a.pos0 = p.pos0, a.gate = p.gate, a.ld_gate = p.ld_gate, a.sh = p.sh, a.kv = p.kv, a.out = p.out;
     const cudaStream_t st = (cudaStream_t) stream;
     constexpr int F16 = (int) KvType::F16, I8 = (int) KvType::I8, F8 = (int) KvType::F8, N4 = (int) KvType::N4;
-    const bool expand_fp16 = rows >= 128 && p.pos0 + rows >= 4096;
-    if (p.kv_type == KvType::F16) {
-        if (!try_launch_staged<F16, 48, 4>(p, a, rows, G, st)) launch<F16, 48, 4>(a, rows, G, st);
-    } else if (p.kv_type == KvType::I8) {
-        // A pair of positions needs one block per KV head, even for a final unpaired position.
-        // The pipeline fits in a single wave only when both heads fit for every pair.
-        const int64_t cell = kv_cell_bytes(KvType::I8, p.sh.n_kv, HD);
-        const bool short_read = p.prefetched && !p.host_vmm && !p.sh.window && p.sh.n_kv == 2 && G == 16 &&
-                                p.pos0 + rows >= 4096 && p.kv.cap == p.pos0 + rows && p.kv.cs == cell && p.kv.vcs == cell &&
-                                p.stage_bytes / (2 * HD * sizeof(__half)) >= (size_t) p.kv.cap &&
-                                rows <= 2 * (device_sms() / p.sh.n_kv);
-        if (short_read) {
-            if (!try_launch_staged<I8, 32, 4, true>(p, a, rows, G, st)) launch<I8, 32, 4, 3>(a, rows, G, st);
-        } else if (expand_fp16) {
-            if (!try_launch_staged<I8, 32, 5>(p, a, rows, G, st)) launch<I8, 32, 4, 3>(a, rows, G, st);
-        } else if (!p.host_vmm || !try_launch_raw_staged<I8, 32, 4, 3>(p, a, rows, G, st)) {
-            if (!p.host_vmm || !try_launch_staged<I8, 32, 5>(p, a, rows, G, st)) launch<I8, 32, 4, 3>(a, rows, G, st);
+    if (!bk::tma_device()) {
+        // tiles of 48 keys (32 from an int8 cache, its conversion the slower), as many stages as fit one block an SM
+        if (p.kv_type == KvType::F16) launch_ada<F16, 48, 4>(a, rows, G, st);
+        else if (p.kv_type == KvType::I8) launch_ada<I8, 32, 4>(a, rows, G, st);
+        else if (p.kv_type == KvType::N4) launch_ada<N4, 32, 4>(a, rows, G, st);
+        else launch_ada<F8, 48, 4>(a, rows, G, st);
+    } else {
+        const bool expand_fp16 = rows >= 128 && p.pos0 + rows >= 4096;
+        if (p.kv_type == KvType::F16) {
+            if (!try_launch_staged<F16, 48, 4>(p, a, rows, G, st)) launch<F16, 48, 4>(a, rows, G, st);
+        } else if (p.kv_type == KvType::I8) {
+            // A pair of positions needs one block per KV head, even for a final unpaired position.
+            // The pipeline fits in a single wave only when both heads fit for every pair.
+            const int64_t cell = kv_cell_bytes(KvType::I8, p.sh.n_kv, HD);
+            const bool short_read = p.prefetched && !p.host_vmm && !p.sh.window && p.sh.n_kv == 2 && G == 16 &&
+                                    p.pos0 + rows >= 4096 && p.kv.cap == p.pos0 + rows && p.kv.cs == cell && p.kv.vcs == cell &&
+                                    p.stage_bytes / (2 * HD * sizeof(__half)) >= (size_t) p.kv.cap &&
+                                    rows <= 2 * (device_sms() / p.sh.n_kv);
+            if (short_read) {
+                if (!try_launch_staged<I8, 32, 4, true>(p, a, rows, G, st)) launch<I8, 32, 4, 3>(a, rows, G, st);
+            } else if (expand_fp16) {
+                if (!try_launch_staged<I8, 32, 5>(p, a, rows, G, st)) launch<I8, 32, 4, 3>(a, rows, G, st);
+            } else if (!p.host_vmm || !try_launch_raw_staged<I8, 32, 4, 3>(p, a, rows, G, st)) {
+                if (!p.host_vmm || !try_launch_staged<I8, 32, 5>(p, a, rows, G, st)) launch<I8, 32, 4, 3>(a, rows, G, st);
+            }
         }
     } else if (p.kv_type == KvType::N4) {
         if (expand_fp16) {

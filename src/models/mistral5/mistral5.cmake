@@ -7,7 +7,7 @@ add_library(mistral5_kernels STATIC src/models/mistral5/kernels/ops.cu src/model
 target_include_directories(mistral5_kernels PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
   PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(mistral5_kernels PUBLIC kernels ${_gpu_runtime_target})
-set_target_properties(mistral5_kernels PROPERTIES CUDA_ARCHITECTURES ${BASALT_CUDA_ARCH_A})   # the indexer's block-scaled mma
+set_target_properties(mistral5_kernels PROPERTIES CUDA_ARCHITECTURES "${BASALT_CUDA_ARCHS_A}")   # the indexer's block-scaled mma (f16 ones below 10.0)
 add_library(model_mistral5 STATIC src/models/mistral5/adapter.cpp src/models/mistral5/places.cpp src/models/mistral5/pack.cpp src/models/mistral5/model.cpp
   src/models/mistral5/model_tp2.cpp
   src/models/mistral5/model_tp2_weights.cpp src/models/mistral5/prompt.cpp src/models/mistral5/prompt_file_ring.cpp
@@ -28,7 +28,7 @@ target_link_libraries(model_mistral5 PUBLIC adapter_bank model tokenizer spec en
 if(BUILD_TESTING)
   add_executable(mistral5_kernels_parity src/models/mistral5/kernels/kernels_parity.cpp
     src/models/mistral5/kernels/bench_mma_peak.cu)
-  set_target_properties(mistral5_kernels_parity PROPERTIES CUDA_ARCHITECTURES ${BASALT_CUDA_ARCH_A})
+  set_target_properties(mistral5_kernels_parity PROPERTIES CUDA_ARCHITECTURES "${BASALT_CUDA_ARCHS_A}")
   target_include_directories(mistral5_kernels_parity PRIVATE ${_gpu_include_directories})
   target_link_libraries(mistral5_kernels_parity PRIVATE mistral5_kernels kernels prefill_mxfp8 ${_gpu_runtime_target})
   basalt_gpu_test(NAME mistral5_kernels_parity COMMAND mistral5_kernels_parity)

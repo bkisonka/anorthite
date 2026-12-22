@@ -76,6 +76,13 @@ using Narrow = Fp8A8TmaMmaSchedule<64, 128, 128, 1, 4, 2, 2, Fp8MmaRaster::RowFa
 // Narrower 64-row companion (same BlockK=128 and K order) when Narrow's 2 row tiles underfill the SMs on sliced calls.
 using Narrow64 = Fp8A8TmaMmaSchedule<64, 64, 128, 1, 4, 2, 2, Fp8MmaRaster::RowFast>;
 
+// Below compute capability 9.0 (tma_device()): the cp.async kernel on the TMA schedule's tile, warps and stages, its
+// consumer warps loading the stages themselves; the same fragments and sums.
+template <class T>
+using CpAsync = Fp8A8MmaSchedule<T::kBlockTokens, T::kBlockRows, T::kBlockK, T::kWarpsTokens, T::kWarpsRows, T::kStages,
+                                 T::kMinBlocksPerSm, Cache::cg, Cache::cg, Fp8MmaFragmentPipeline::PingPong, T::kRaster,
+                                 T::kRasterGroupRows>;
+
 int device_sm_count() {
     static SmCountCache<> cache;
     int dev = 0;
@@ -94,6 +101,17 @@ int device_sm_count() {
 
 void gemm(const Fp8A8Gemm& g, LinearF32Output out, cudaStream_t s) {
     const Fp8A8Operands p{g.x, g.x_scales, g.w, reinterpret_cast<const __nv_bfloat16*>(g.w_scales), g.rows, g.k, g.tokens};
+    if (!tma_device()) {   // below 9.0 the tensor-map path has no hardware: the same tiers ride the cp.async kernel
+        if (g.tokens <= 32 || g.rows % 128 != 0)
+            launch_fp8_a8_mma<CpAsync<Thin>>(p, out, LinearIdentityEpilogue{}, s);
+        else if (g.tokens <= 256)
+            launch_fp8_a8_mma<CpAsync<Mid>>(p, out, LinearIdentityEpilogue{}, s);
+        else if (g.rows == 256)
+            launch_fp8_a8_mma<CpAsync<Narrow>>(p, out, LinearIdentityEpilogue{}, s);
+        else
+            launch_fp8_a8_mma<CpAsync<Bulk>>(p, out, LinearIdentityEpilogue{}, s);
+        return;
+    }
     if (g.tokens <= 32 || g.rows % 128 != 0)
         launch_fp8_a8_tma_mma<Thin>(p, out, LinearIdentityEpilogue{}, s);
     else if (g.tokens <= 256)

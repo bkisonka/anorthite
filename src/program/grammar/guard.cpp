@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <bit>
 #include <cctype>
+#include <cstdlib>
 #include <cmath>
 #include <cstdio>
 
@@ -101,7 +102,11 @@ bool decode_pack_bytes(std::string_view vocab_json, std::string_view types_json,
                 else if (key == form.think_close) out.think_close = (int32_t) id;
                 else if (blocks && key == form.answer_open) out.answer_open = (int32_t) id;
             }
-            if (ty == 5 || ty == 6) continue;   // unused and byte entries never appear as text
+            if (ty == 5) continue;   // an unused entry never appears as text
+            if (ty == 6) {   // a byte-fallback token, <0xXX>: that byte
+                if (key.size() == 6 && key.compare(0, 3, "<0x") == 0) b.assign(1, (char) std::strtoul(key.substr(3, 2).c_str(), nullptr, 16));
+                continue;
+            }
             if (ty == 3) {
                 // Control tokens referenced by the active tool form keep their literal text so tool grammars and
                 // triggers can match them; turn-ending control tokens stay non-text.

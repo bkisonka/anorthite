@@ -106,8 +106,8 @@ IGNORE_MERGES = {"inkling2", "gpt-4o", "glm4", "glm5", "qwen4", "mistral5", "tek
 # SentencePiece-style BPE (its normalizer turns a space into U+2581, with byte fallback), as the engine's tokenizer runs it
 # for these models: a span between special tokens is one piece; a piece starts from its characters, each a one-character
 # entry or else its bytes' fallback tokens (<0xNN>, GGUF type 6), U+2581 read as a space; then the merges by rank
-SENTENCEPIECE = {"gemma4"}
-PRE_PATTERNS["gemma4"] = [r"(?s).+"]
+SENTENCEPIECE = {"gemma4", "ergo"}
+PRE_PATTERNS["gemma4"] = PRE_PATTERNS["ergo"] = [r"(?s).+"]
 TYPE_BYTE = 6
 
 
@@ -132,18 +132,25 @@ class Tokenizer:
         if len(self.ids) != len(tokens):
             raise ValueError("vocabulary has duplicate tokens: %d entries, %d unique"
                              % (len(tokens), len(self.ids)))
+        self.sentencepiece = pre in SENTENCEPIECE
+        # a SentencePiece vocabulary's merges name a token by its bytes' spelling, also where the pack holds the token as
+        # an added token's literal text (Ergo's runs of spaces and newlines): spelling -> id for those
+        self.spelled_ids = dict(self.ids)
+        if self.sentencepiece:
+            for i, ty in enumerate(token_types or []):
+                if ty in (3, 4):
+                    self.spelled_ids.setdefault("".join(BYTE_TO_UNICODE[b] for b in tokens[i].encode("utf-8")), i)
         # merges as (left, right) -> rank; a non-total order or an unknown token would silently change ids, so check
         self.ranks: dict[tuple[str, str], int] = {}
         for i, m in enumerate(merges):
             parts = m.split(" ")
             if len(parts) != 2:
                 raise ValueError("merge %d is not a pair: %r" % (i, m))
-            if parts[0] not in self.ids or parts[1] not in self.ids:
+            if parts[0] not in self.spelled_ids or parts[1] not in self.spelled_ids:
                 raise ValueError("merge %d names a token outside the vocabulary: %r" % (i, m))
             self.ranks[(parts[0], parts[1])] = i
         self._res = [regex.compile(p) for p in PRE_PATTERNS.get(pre, [QWEN35_PATTERN])]
         self.ignore_merges = pre in IGNORE_MERGES
-        self.sentencepiece = pre in SENTENCEPIECE
         if self.sentencepiece:
             types = token_types or []
             self.byte_tokens = {}    # byte -> its fallback token
@@ -196,6 +203,17 @@ class Tokenizer:
         return cls(list(md["tokenizer.ggml.tokens"]), list(md["tokenizer.ggml.merges"]),
                    list(md.get("tokenizer.ggml.token_type") or []) or None,
                    md.get("tokenizer.ggml.pre", "qwen35"), special)
+
+    @classmethod
+    def from_pack_files(cls, files: dict[str, bytes]) -> "Tokenizer":
+        """From the pack's tokenizer/ files by name (vocab.json, merges.txt, token_type.json, tokenizer.json)."""
+        vocab = json.loads(files["vocab.json"].decode("utf-8"))
+        tokens = [None] * len(vocab)
+        for t, i in vocab.items():
+            tokens[i] = t
+        cfg = json.loads(files["tokenizer.json"].decode("utf-8")) if "tokenizer.json" in files else {}
+        return cls(tokens, files["merges.txt"].decode("utf-8").split("\n"), json.loads(files["token_type.json"]),
+                   pre=cfg.get("pre", "qwen35"))
 
     # -------------------------------------------------------------- the algorithm
     def _bpe(self, word: str) -> list[str]:
@@ -290,7 +308,7 @@ class Tokenizer:
                 out.extend(got)
                 continue
             if self.sentencepiece:
-                got = [self.ids[t] for t in self._bpe(self._spm_symbols(piece))]
+                got = [self.spelled_ids[t] for t in self._bpe(self._spm_symbols(piece))]
             else:
                 mapped = "".join(BYTE_TO_UNICODE[b] for b in piece.encode("utf-8"))
                 got = []

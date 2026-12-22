@@ -159,8 +159,9 @@ size_t sampler_wide_bytes(int n_vocab);
 bool sample_greedy_cluster(const float* logits, int n_tokens, int n_vocab, int* out, void* stream);
 
 // The draft head's tail in one launch (MTP_FUSE_TOP): sample_greedy_cluster's pick, its probability summed as
-// row_top_prob sums it (below), then map_ids through `map` (nullptr: none).  Bitwise those three calls;
-// false (nothing launched) where sample_greedy_cluster cannot run.  Device pointers; capturable.
+// row_top_prob sums it (verify_kernels.hpp), then map_ids through `map` (nullptr: none).  Bitwise those three calls.
+// Below compute capability 9.0 one block a row instead of a cluster, the same bits.  False (nothing launched) where the
+// cluster cannot run on 9.0 and up.  Device pointers; capturable.
 bool sample_greedy_top_prob(const float* logits, int n_tokens, int n_vocab, const int32_t* map, int* out, float* probs,
                             void* stream);
 

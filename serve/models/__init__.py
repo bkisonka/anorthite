@@ -152,6 +152,9 @@ def dialect_for(arch: str | None, template: str | None = None, protocol: str | N
     if arch == "museglimmer":
         from serve.models.museglimmer import MuseGlimmer
         return MuseGlimmer()
+    if arch == "ergo":
+        from serve.models.ergo import Ergo
+        return Ergo()
     if arch == "inkling2":
         from serve.models.inkling2 import Inkling2
         return Inkling2()

@@ -28,7 +28,9 @@
 #include "basalt/core/peer_experts.hpp"
 #include "basalt/models/qwen4exp/prefill/kernels.hpp"
 #include "basalt/log.hpp"
+#include <cuda_runtime.h>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -236,10 +238,35 @@ bool fused_layout(size_t T, bool src) {
 struct MoeBufs { size_t gu, h, xq, hq; };
 // An NVFP4 pack's prompt experts run on the FP4 tensor cores: the activation planes, token scales and tile tables sit
 // in Xq (the layer's token planes) and Hq (H planes).
+// Only when every card that reads prompt layers has them (compute capability 12.x). The process sees only its own cards
+// (gpu_select's CUDA_VISIBLE_DEVICES), so where an older card reads layers too (a split) every prompt chunk goes through
+// MMQ on all of them: the buffers, the chunk plan and each row's rounding then do not depend on which card reads a
+// layer, and the decisions made once on the main card (fp4_pack, fp4_every_layer) hold on every card.  In gpu-mode peer
+// with an older tier card the tier card reads no layers (Prefill::fp4_by_main_card), so the main card (CUDA 0) decides.
+namespace {
+std::atomic<bool> g_fp4_by_main_card{false};
+}
+bool fp4_tensor_cores() {
+    static const bool every = [] {
+        int n = 0;
+        if (cudaGetDeviceCount(&n) != cudaSuccess || n < 1) { (void) cudaGetLastError(); return false; }
+        if (g_fp4_by_main_card.load(std::memory_order_relaxed)) n = 1;
+        for (int dev = 0; dev < n; ++dev) {
+            int major = 0;
+            if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) != cudaSuccess) {
+                (void) cudaGetLastError();
+                return false;
+            }
+            if (major < 12) return false;
+        }
+        return true;
+    }();
+    return every;
+}
 bool fp4_pack() {
     static const bool any = [] {
         const auto& lay = basalt::kernels::cpu::expert_layout();
-        if (!lay.native) return false;
+        if (!lay.native || !fp4_tensor_cores()) return false;
         for (const auto& f : lay.fmt)
             if (f.gu_type == GGML_TYPE_NVFP4 && f.d_type == GGML_TYPE_NVFP4 && f.tail != 0) return true;
         return false;
@@ -258,7 +285,8 @@ bool fp4_every_layer() {
     static const bool all = [] {
         const auto& lay = basalt::kernels::cpu::expert_layout();
         const MmqPlan& mp = mmq_plan();
-        if (!lay.native || lay.fmt.empty() || !mp.any || mp.layer.size() < lay.fmt.size()) return false;
+        if (!lay.native || lay.fmt.empty() || !mp.any || mp.layer.size() < lay.fmt.size() || !fp4_tensor_cores())
+            return false;
         for (size_t l = 0; l < lay.fmt.size(); ++l)
             if (!mp.layer[l] || lay.fmt[l].gu_type != GGML_TYPE_NVFP4 || lay.fmt[l].d_type != GGML_TYPE_NVFP4 ||
                 lay.fmt[l].tail == 0)
@@ -593,6 +621,8 @@ bool Prefill::relayout(int64_t chunk, void* borrow, uint64_t borrow_bytes, std::
 int64_t Prefill::chunk() const { return impl_->T; }
 
 void Prefill::set_pinned_share(double share) { g_pinned_share = share; }
+void Prefill::fp4_by_main_card() { g_fp4_by_main_card.store(true, std::memory_order_relaxed); }
+bool Prefill::fp4_is_by_main_card() { return g_fp4_by_main_card.load(std::memory_order_relaxed); }
 float* Prefill::Impl::mixed32(int64_t T, void* stream) {
     if (!mixed32_ok) {
         h_to_f(mixed_h, mixed, T * N, stream);

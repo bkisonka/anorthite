@@ -792,7 +792,7 @@ class ProcessEngine(EngineProgress, EngineControl, EngineSlots, EngineBatch, Eng
         wlock = self._wlock()
         if self.asleep:                          # its GPU state back first: QUIT runs CUDA calls
             self.asleep = False
-            if suspend.resume(proc.pid) is not None:   # it cannot run, so QUIT would never be answered
+            if self._back_for_quit() is not None:      # it cannot run, so QUIT would never be answered
                 try:
                     proc.kill()
                     proc.wait(timeout=20)

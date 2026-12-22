@@ -3,12 +3,14 @@
 #include "tokens.hpp"
 
 #include "basalt/core/diag_names.hpp"
+#include "basalt/core/suspendable.hpp"
 #include "basalt/core/kv_floor.hpp"
 #include "basalt/core/start_refusal.hpp"
 #include "basalt/log.hpp"
 #include "basalt/model/adapter.hpp"
 #include "basalt/model/flag_table.hpp"
 #include "basalt/model/flags.hpp"
+#include "basalt/platform/file.hpp"
 #include "basalt/model/route_flags.hpp"
 #include "basalt/program/flag_rules.hpp"
 #include "basalt/program/options.hpp"
@@ -122,6 +124,8 @@ std::optional<int> store_flag(const model::FlagRow& row, const model::FlagValue&
     case Flag::gpu_mode: o.gpu_mode = text; break;
     case Flag::gpu_share: o.gpu_share = text; break;
     case Flag::gpu_plan: o.gpu_plan = true; break;
+    case Flag::cached_reads: o.cached_reads = true; break;
+    case Flag::keep_sleep_ram: o.keep_sleep_ram = true; break;
     case Flag::plan_reclaim_mib: {
         std::string e;
         if (!parse_plan_reclaim(args.next(row.name), o.plan_reclaim, e)) { basalt::log::error("basalt", "--%s", e.c_str()); return 2; }
@@ -314,6 +318,7 @@ std::optional<int> store_flag(const model::FlagRow& row, const model::FlagValue&
         o.kv_host_vmm_auto = false;
         break;
     }
+    case Flag::exact_tail: o.exact_tail = v.number; break;
     case Flag::ple_io: o.ple_io = text; o.ple_io_given = true; break;
     case Flag::spec: o.spec = (int) v.number; o.spec_given = true; break;
     case Flag::spec_oracle: o.spec_oracle = text; break;
@@ -379,6 +384,8 @@ std::optional<int> parse_options(int argc, char** argv, CommonOptions& o, const 
         return 2;
     }
     basalt::platform::set_ram_reserve((uint64_t) o.ram_reserve_mib << 20);
+    basalt::platform::set_cached_reads(o.cached_reads);
+    basalt::core::suspendable::keep_host_memory(o.keep_sleep_ram);
     if (o.serve && o.ram_reserve_mib == 0 && !o.gpu_plan)
         basalt::log::warn("basalt", "RAM guard off (--ram-reserve-mib 0): low RAM can stop the engine or the machine");
     // a served start runs --max-running slots; 1 given is the same as unset (flag_rules.hpp): a pooled start runs one slot

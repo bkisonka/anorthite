@@ -86,6 +86,11 @@ int main(int argc, char** argv) {
 #else
     expect("inkling2", false);
 #endif
+#ifdef BASALT_MODEL_ERGO
+    expect("ergo", true);
+#else
+    expect("ergo", false);
+#endif
 #ifdef BASALT_MODEL_ERNIE55
     expect("ernie55", true);
 #else

@@ -627,6 +627,10 @@ bool swiglu_down_identity(int n_ff, int n_embd, cudaStream_t s) {
 // The int8-row form past 40 columns (every tile shape the dispatch takes, one matrix and a pair): each column of a wide
 // window bitwise equal to the same column computed alone.
 bool i8_wide_identity(const Case& a, const Case* b, cudaStream_t s) {
+    if (b && !basalt::kernels::dense_tc_pair_supported(a.type, b->type, a.n_in)) {   // no bulk copies on this device
+        std::printf("i8 wide pair %s + %s skipped: dense_tc_pair not supported on this device\n", a.name, b->name);
+        return true;
+    }
     constexpr int TM = 256;
     const int widths[] = {41, 48, 63, 64, 65, 96, 128, 129, 192, 223, 224, 225, 255, 256};
     std::mt19937 rng(4242u + (unsigned) a.n_out + (b ? (unsigned) b->n_out * 7u : 0u));
@@ -754,13 +758,6 @@ bool i8_dispatch_check(int active_sms) {
 }
 
 int main(int argc, char** argv) {
-    int dev = 0, major = 0;
-    cudaGetDevice(&dev);
-    cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev);
-    if (major < 9) {
-        std::printf("dense_tc needs thread-block clusters; skipped\n");
-        return 77;
-    }
     cudaStream_t s;
     cudaStreamCreateWithFlags(&s, cudaStreamNonBlocking);
     bool only_bench = false, run_bench = false, pair_only = false, bench_pair_on = false, warm = false;
@@ -793,9 +790,15 @@ int main(int argc, char** argv) {
                 if (match_cases(c.name, parity_pick)) ok = parity(c, s) && ok;
         const int pairs[][2] = {{0, 6}, {1, 5}, {2, 4}, {3, 6}, {0, 5}, {16, 17}, {3, 17}, {20, 21}, {16, 21}, {1, 17},
                                 {20, 17}, {25, 26}, {25, 4}, {0, 26}, {36, 37}, {39, 40}, {15, 45}, {45, 23}, {23, 15}};
-        for (const auto& pr : pairs)
-            if (match_cases(CASES[pr[0]].name, parity_pick) || match_cases(CASES[pr[1]].name, parity_pick))
-                ok = pair_parity(CASES[pr[0]], CASES[pr[1]], s) && ok;
+        for (const auto& pr : pairs) {
+            const Case &a = CASES[pr[0]], &b = CASES[pr[1]];
+            if (!match_cases(a.name, parity_pick) && !match_cases(b.name, parity_pick)) continue;
+            if (!basalt::kernels::dense_tc_pair_supported(a.type, b.type, a.n_in)) {   // no bulk copies on this device
+                std::printf("pair %-10s + %-10s skipped: dense_tc_pair not supported on this device\n", a.name, b.name);
+                continue;
+            }
+            ok = pair_parity(a, b, s) && ok;
+        }
         if (parity_pick == nullptr) {
             ok = swiglu_down_identity(512, 2048, s) && ok;
             ok = swiglu_down_identity(1024, 4096, s) && ok;
@@ -820,7 +823,9 @@ int main(int argc, char** argv) {
             ok = i8_wide_identity(*q8, z8, s) && ok;   // the Q8_0 GDN qkv and z pair
     }
     if (run_bench) {
-        if (bench_pair_on) bench_pair(s, warm);
+        if (bench_pair_on && !basalt::kernels::dense_tc_pair_supported(CASES[0].type, CASES[6].type, CASES[0].n_in))
+            std::printf("pair bench skipped: dense_tc_pair not supported on this device\n");
+        else if (bench_pair_on) bench_pair(s, warm);
         else bench(s, pick, warm);
     }
     std::printf("%s\n", ok ? "PASS" : "FAIL");

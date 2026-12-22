@@ -406,7 +406,7 @@ int main() {
         ck(cudaMemcpy(h_vh_new.data(), d_vh_new, pool_bytes, cudaMemcpyDeviceToHost), "d2h");
 
         const bool eq_vram = vram_k_ref == vram_k_new && vram_v_ref == vram_v_new;
-        const bool eq_host = h_kh_ref == h_kh_new && h_vh_ref == h_vh_new;
+        const bool eq_host = std::memcmp(h_kh_ref, h_kh_new, pool_bytes) == 0 && std::memcmp(h_vh_ref, h_vh_new, pool_bytes) == 0;
         const bool eq_stg = stg_k_ref == stg_k_new && stg_v_ref == stg_v_new;
         if (!eq_vram || !eq_host || !eq_stg) {
             std::fprintf(stderr, "FAIL: kv_append_fp4_bf16 differs from fwht256 + kv_append_q4 (vram=%d host=%d stage=%d)\n",
@@ -419,6 +419,7 @@ int main() {
                         (void*) d_k_new, (void*) d_v_new, (void*) d_ks_ref, (void*) d_vs_ref, (void*) d_ks_new,
                         (void*) d_vs_new, (void*) d_kh_ref, (void*) d_vh_ref, (void*) d_kh_new, (void*) d_vh_new})
             cudaFree(p);
+        for (uint8_t* h : {h_kh_ref, h_vh_ref, h_kh_new, h_vh_new}) cudaFreeHost(h);
     }
 
     cudaFree(d_src);

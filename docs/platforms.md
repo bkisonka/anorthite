@@ -4,9 +4,10 @@ Linux x64 and Windows x64 with NVIDIA Blackwell (sm_120), and Arm64 with an inte
 Spark and Windows on Arm on the RTX Spark laptops, described in [arm64](arm64.md). Linux x64 is where the engine is tested and
 benchmarked. CI builds all four and runs the CPU tests on each. The GPU tests and the quality suite need a card.
 
-The main card is this build's Blackwell (sm_120 on x86-64, sm_121 on Arm64), with one exception in the multi-GPU tier: when built with `-DPEER_ADA=ON` or `-DPEER_AMPERE=ON`, a second card of sm_89 (Ada) or sm_86 / sm_80 (Ampere) can be a Flash-Next, GLM-5.3-Flash, DeepSeek or Hy4-flash peer that holds and
-computes experts (`gpu-mode peer`, [GPUs](configuration/gpus.md#an-older-peer-card)); every other path and every other
-architecture is Blackwell-only.
+This fork also runs every path on sm_89 (Ada) and sm_86 (Ampere), as the only card, the main card or a second card, in a
+build that holds that card's code ([an Ada card](configuration/gpus.md#an-ada-sm_89-card),
+[an Ampere card](configuration/gpus.md#an-ampere-sm_86-card), [Ada port notes](../ADA_PORT_NOTES.md)); every other
+architecture is refused.
 
 | | Linux | Windows | Linux Arm64 | Windows Arm64 |
 | --- | --- | --- | --- | --- |
@@ -186,6 +187,7 @@ export LD_LIBRARY_PATH="$(dirname "$(ls /usr/lib/wsl/drivers/nv_dispi.inf_amd64_
   file cache, so the cache does not grow into the RAM reserve between requests (NTFS runs those reads one at a time,
   since the pack is also mapped). A failed direct read falls back to the file cache. With `--resident-budget-gib` the
   refills stay cached and concurrent: leave room for the file cache when choosing the budget.
+- The driver cannot suspend a process here, so `--idle-sleep` works only for a model whose engine moves its own GPU state to RAM (Qwen3.8-27B); the others stay awake.
 - Large pages need "Lock pages in memory" (Administrators). Without it the engine uses 4 KiB pages and says so at start.
 - No shared arena files and no cgroup limits. `--ple-io direct` reads through the file cache.
 - `basalt serve` runs the Python server as a child.
@@ -270,4 +272,9 @@ after each header change.
 The CPU expert kernels are compiled by MSVC on Windows and GCC on Linux, AVX2 and AVX-512 on x86-64 and NEON on Arm64. On one
 commit, `expert_parity` and `pool_test` give 0 failures on both, and the pool output matches the serial run bit for bit.
 
-Greedy tokens can differ across the builds. One build matches itself run to run, so the difference is the host compiler's CPU expert code. Quality of the Windows build has not been run ([quality](precision/quality-suite.md)).
+Greedy tokens can differ across the builds. One build matches itself run to run, so the difference is the host compiler's CPU expert code.
+This fork's Windows build on the KLD gate ([quality](precision/quality.md)): `basalt-bench --kld 100 -- --kv int8` against a base built
+under MSVC (same llama.cpp commit and BF16 GGUF; PPL 3.2771, 3.2759 on the scored rows, against the reference's 3.2749 and
+3.2733), `Qwen3.8-FN-NVFP4` (122.6 GiB), RTX 4090 at 450 W: PPL 3.3119, KLD 0.0619, same top-1 91.79%. The card's
+NVFP4-DQ6_K (122.0 GiB), RTX 5090 at 400 W + RTX 5060 Ti at 180 W: 3.304, 0.0624, 91.65%. GPU, base and pack file differ
+as well as the compiler, so this does not isolate the compiler.

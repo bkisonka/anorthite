@@ -74,6 +74,7 @@ OWN_PAGE_ROUTES = {
     "/load": "the model can be loaded or unloaded",
     "/v1/load": "the model can be loaded or unloaded",
     "/v1/unload": "the model can be loaded or unloaded",
+    "/v1/sleep": "the model can be put to sleep or woken",
     "/models/load": "the model can be loaded or unloaded",
     "/models/unload": "the model can be loaded or unloaded",
     "/api/pricing": "pricing can be changed",
@@ -669,7 +670,7 @@ def make_handler(target: Service | Router, surface=None, web_port=None, api_scri
                     self._json(404, responses_error_body("this server keeps no responses (stateless); send the "
                                                          "whole conversation to POST /v1/responses", code="not_found"))
                     return
-                if path in ("/v1/load", "/v1/unload", "/models/load", "/models/unload"):
+                if path in ("/v1/load", "/v1/unload", "/v1/sleep", "/models/load", "/models/unload"):
                     if req.get("model") is not None:
                         router.await_model(req["model"])
                     target = router.shown() if req.get("model") is None else router.service_for(req["model"])
@@ -677,6 +678,13 @@ def make_handler(target: Service | Router, surface=None, web_port=None, api_scri
                         self._json(404, {"error": {"message": "model not found"}})
                         return
                     self.svc = target = base_of(target)
+                    if path == "/v1/sleep":              # asleep now, not after the idle time
+                        result = target.sleep()
+                        if result == "busy":
+                            raise ModelBusy("a request is running or queued")
+                        self._json(200 if result in ("asleep", "not loaded") else 409,
+                                   {"status": result, **target.v1_status()})
+                        return
                     if path in ("/v1/unload", "/models/unload"):
                         result = router.unload(target)
                         if result == "busy":

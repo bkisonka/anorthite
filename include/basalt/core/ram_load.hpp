@@ -142,6 +142,13 @@ bool host_vmm_pin_budget(uint64_t& limit, std::string& why, bool all_devices = f
 /// Returns false when host VMM is unavailable or unbounded.
 bool host_vmm_available_budget(uint64_t& limit, std::string& why, bool all_devices = true,
                                const std::vector<int>* host_devices = nullptr, uint64_t card_slots = 0);
+/// A driver that bounds page-locked memory itself (WDDM, pinned through host VMM) with one visible card: its reported
+/// budget bounds a pin there, not the shares of total RAM that were met with several cards.
+bool host_pin_one_card();
+/// What RamAllocation::allocate would still pin through host VMM for the current card now: its budget less the
+/// headroom, with several cards the bound from the card's free VRAM, and what was pinned since the first piece.
+/// False where host VMM is not used or no budget is reported.
+bool host_vmm_pin_room(uint64_t& room);
 /// Extra peer headroom for shared host VMM when each peer byte replaces one byte of a RAM tier of `bytes`.
 /// The peer takes whole multiples of `unit`. Zero when the reserve suffices or the budget is unknown.
 uint64_t host_vmm_peer_reserve(int device, uint64_t reserve, uint64_t bytes, uint64_t unit);

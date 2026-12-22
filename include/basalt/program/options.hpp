@@ -68,6 +68,9 @@ struct CommonOptions {
     /// --kv-resident N|host: K/V streaming (N cells in VRAM, rest in page-locked RAM; 0: all in VRAM) or host NUMA VMM
     /// backing for the models that take it
     int64_t kv_resident = 0;
+    /// --exact-tail N: the prompt's last N tokens are read in decode windows (BF16 rows into every product) instead of
+    /// prompt chunks (an NVFP4 matrix's rows rounded to FP4), for the models that take it; 0 = chunks only
+    int64_t exact_tail = 0;
     /// --ple-io direct|ram: how the n-gram table is read (direct = unbuffered SSD reads, ram = memory-mapped in RAM),
     /// for the models with an n-gram table
     std::string ple_io = model::flag_default::ple_io;
@@ -80,7 +83,9 @@ struct CommonOptions {
     /// or the --expert-profile-save file a start places from; empty means none.  A profile decides residency by routing
     /// frequency instead of by first use.
     std::string expert_profile;
-    /// Where to save learned expert placement between requests and at server shutdown.
+    /// --expert-profile-save, for the session models that learn a placement as they run: the file they save it to
+    /// as a profile, on exit and every `expert_profile_save_min` minutes between requests (0: on exit only); empty means
+    /// nowhere.
     std::string expert_profile_save;
     double expert_profile_save_min = model::flag_default::expert_profile_save_every;
     /// --vram-reserve-mib: the VRAM the main card leaves free, read once --vram-reserve-mib is given; unset, each model
@@ -114,6 +119,10 @@ struct CommonOptions {
     bool pool_workers_given = false;     // --pool-workers on the command line
     /// Stop when the model emits an end-of-turn token (the pack's own, or --eos-ids).
     bool stop_eos = false;
+    /// --keep-sleep-ram: the page-locked RAM a sleep takes stays taken between sleeps (core::suspendable).
+    bool keep_sleep_ram = false;
+    /// --cached-reads: files are read through the OS cache (platform::set_cached_reads).
+    bool cached_reads = false;
     /// --ram-reserve-mib: the RAM left free for the rest of the system (platform::ram_reserve); 0 turns the guard off.
     int64_t ram_reserve_mib = model::flag_default::ram_reserve_mib;
     std::vector<int64_t> eos_ids;

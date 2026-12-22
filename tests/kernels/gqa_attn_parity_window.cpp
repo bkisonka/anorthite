@@ -475,7 +475,14 @@ void decode_frozen_checks(int& fails) {
         const float first = dn(dr);
         uint32_t first_bits = 0;
         std::memcpy(&first_bits, &first, 4);
-        const unsigned long long* frozen = first_bits == 0x3f6d9ae4u ? frozen_msvc : frozen_gnu;
+        // Below 9.0 the same kernel gives other bits: those of the kernel before its next-chunk fetch on compute
+        // capability 8.9 (MSVC's draws), which the fetch leaves as they are. No 8.9 set for libstdc++'s draws.
+        const unsigned long long frozen_msvc_89[4] = {0xe623cf95c7cf1db6ull, 0x4ef92fd5e661f377ull, 0x975a047781ba58c2ull, 0x2c965200ddb0e159ull};
+        int cc_dev = 0, cc_major = 0;
+        ck(cudaGetDevice(&cc_dev), "device");
+        ck(cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, cc_dev), "compute capability");
+        const bool msvc_draws = first_bits == 0x3f6d9ae4u;
+        const unsigned long long* frozen = msvc_draws ? (cc_major >= 9 ? frozen_msvc : frozen_msvc_89) : frozen_gnu;
         std::printf("decode hashes: %016llx %016llx %016llx %016llx (dev1 %016llx dev2 %016llx)\n", hash[0], hash[1], hash[2],
                     hash[3], hash_dev, hash_dev2);
         bool frozen_ok = hash_dev == frozen[3] && hash_dev2 == frozen[3];

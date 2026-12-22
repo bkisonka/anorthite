@@ -32,6 +32,11 @@ constexpr PreTok kJoyai = nullptr;
 #endif
 constexpr PreTok kQwen35 = basalt::program::tokenizer::pretok_qwen35;
 constexpr PreTok kGlm4 = basalt::program::tokenizer::pretok_glm4;
+// no pre-tokenizer (SentencePiece's BPE): the text between two literals is one piece
+void whole_text(const char*, size_t size, std::vector<size_t>& ends) {
+    ends.clear();
+    ends.push_back(size);
+}
 }  // namespace
 
 namespace {
@@ -583,13 +588,58 @@ void glm4_pieces() {
     }
 }
 
+// the SentencePiece-style BPE: pieces start as characters, a character outside the vocabulary as its byte tokens,
+// U+2581 is a space, and a plain span after one still covers the same text
+void synthetic_sentencepiece() {
+    std::string vocab = "{", types = "[";
+    char key[16];
+    for (int b = 0; b < 256; ++b) {
+        std::snprintf(key, sizeof key, "<0x%02X>", b);
+        vocab += (b ? ",\"" : "\"") + std::string(key) + "\":" + std::to_string(b);
+        types += (b ? ",6" : "6");
+    }
+    const char* extra[] = {"a", "b", "\u0120", "ab", "\u0120a", "<ctl>"};   // a, b, space, ab, space a, a control
+    for (int i = 0; i < 6; ++i) {
+        vocab += ",\"" + std::string(extra[i]) + "\":" + std::to_string(256 + i);
+        types += i == 5 ? ",3" : ",1";
+    }
+    vocab += "}";
+    types += "]";
+    const std::string merges = "a b\n\xC4\xA0 a";
+    Tokenizer t;
+    std::string err;
+    t.set_pretokenize(whole_text);
+    t.set_sentencepiece(true);
+    CHECK(t.load(vocab, merges, types, err));
+    std::vector<int32_t> ids;
+    CHECK(t.encode("ab a", false, {}, {}, ids, err));
+    CHECK((ids == std::vector<int32_t>{259, 260}));
+    CHECK(t.encode("\xE2\x96\x81" "a", false, {}, {}, ids, err));   // U+2581 a: the same as " a"
+    CHECK((ids == std::vector<int32_t>{260}));
+    CHECK(t.encode("x\xC3\xA9", false, {}, {}, ids, err));            // x and e-acute are bytes
+    CHECK((ids == std::vector<int32_t>{'x', 0xC3, 0xA9}));
+    CHECK(t.token_bytes(0xC3) == "\xC3" && t.token_bytes(260) == " a");
+    CHECK(t.encode("a<ctl>", true, {}, {}, ids, err));
+    CHECK((ids == std::vector<int32_t>{256, 261}));
+    CHECK(t.encode("\xE2\x96\x81\xE2\x96\x81<ctl>", true, {{6, 11}}, {}, ids, err));   // a plain span after two U+2581
+    CHECK(std::find(ids.begin(), ids.end(), 261) == ids.end());
+    CHECK(t.encode("\xE2\x96\x81<ctl>", true, {{0, 3}}, {}, ids, err));
+    CHECK((ids == std::vector<int32_t>{258, 261}));
+    std::string longw;
+    for (int i = 0; i < 100; ++i) longw += "ab ";
+    CHECK(t.encode(longw, false, {}, {}, ids, err));                     // the heap path
+    CHECK(ids.size() == 200 && ids[0] == 259 && ids[1] == 258 && ids[2] == 259 && ids.back() == 258);
+}
+
 int parity(const std::string& dir, const std::string& golden) {
     Tokenizer t;
     std::string err;
     const auto t0 = std::chrono::steady_clock::now();
     // the rule the pack names
     const std::string cfg = read_all(dir + "/tokenizer.json");
-    const PreTok pre = cfg.find("\"pre\": \"joyai-llm\"") != std::string::npos   ? kJoyai
+    const bool sentencepiece = cfg.find("\"pre\": \"ergo\"") != std::string::npos;
+    const PreTok pre = sentencepiece                                              ? whole_text
+                       : cfg.find("\"pre\": \"joyai-llm\"") != std::string::npos ? kJoyai
                        : cfg.find("\"pre\": \"hy_v4\"") != std::string::npos      ? kJoyai
                        : cfg.find("\"pre\": \"glm4\"") != std::string::npos       ? kGlm4
                        : cfg.find("\"pre\": \"glm5\"") != std::string::npos       ? kGlm4
@@ -599,6 +649,7 @@ int parity(const std::string& dir, const std::string& golden) {
         return 1;
     }
     t.set_pretokenize(pre);
+    t.set_sentencepiece(sentencepiece);
     t.set_ignore_merges(cfg.find("\"pre\": \"qwen4\"") != std::string::npos
                         || cfg.find("\"pre\": \"glm4\"") != std::string::npos
                         || cfg.find("\"pre\": \"glm5\"") != std::string::npos);
@@ -662,15 +713,17 @@ int parity(const std::string& dir, const std::string& golden) {
         std::vector<int32_t> got;
         ++cases;
         const bool ok = t.encode(text, special != 0, plain, cuts, got, err);
-        std::string back;
+        std::string back, normalized = text;   // the SentencePiece-style BPE reads U+2581 as a space
         for (int32_t id : got) back += t.token_bytes(id);
-        if (!ok || got != want || back != text) {
+        for (size_t at; sentencepiece && (at = normalized.find("\xE2\x96\x81")) != std::string::npos;)
+            normalized.replace(at, 3, " ");
+        if (!ok || got != want || back != normalized) {
             ++bad;
             size_t d = 0;
             while (d < got.size() && d < want.size() && got[d] == want[d]) ++d;
             std::fprintf(stderr, "MISMATCH %s: got %zu ids, want %zu, first difference at %zu%s%s\n", name, got.size(),
                          want.size(), d, ok ? "" : ", error: ", ok ? "" : err.c_str());
-            if (back != text) std::fprintf(stderr, "  round trip differs\n");
+            if (back != normalized) std::fprintf(stderr, "  round trip differs\n");
         }
     }
     std::fprintf(stderr, "%zu cases, %zu mismatches\n", cases, bad);
@@ -858,6 +911,7 @@ int main(int argc, char** argv) {
     cased_digits();
     sentencepiece();
     glm4_pieces();
+    synthetic_sentencepiece();
     json_scan_edges();
     memo_and_map_edges();
     if (failures) return 1;

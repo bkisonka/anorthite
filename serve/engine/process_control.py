@@ -251,8 +251,27 @@ class EngineControl:
         figures. Caller holds the service FIFO. ValueError carries the engine's refusal."""
         return self._vram_command("VRAM" + ("" if reserve_mib is None else f" {int(reserve_mib)}"), timeout)
 
+    def self_sleeps(self) -> bool:
+        """Whether the engine moves its own GPU state to host memory on SLEEP (INFO sleep=engine)."""
+        return (self.info or {}).get("sleep") == "engine"
+
     def can_sleep(self) -> bool:
-        return suspend.available()
+        return suspend.available() or self.self_sleeps()
+
+    def _sleeps_by_itself_here(self) -> bool:
+        """Whether SLEEP and WAKE alone move the GPU state: the engine has its own sleep and the driver cannot
+        suspend the process. Where the driver can, it moves what the engine's sleep left."""
+        return self.self_sleeps() and not suspend.available()
+
+    def _back_for_quit(self) -> str | None:
+        """The sleeping engine's GPU state back, so QUIT can run its CUDA calls; None when it is back."""
+        if not self._sleeps_by_itself_here():
+            return suspend.resume(self.proc.pid)
+        try:
+            self._vram_command("WAKE", 120.0)
+            return None
+        except (ValueError, EngineDied) as e:
+            return str(e)
 
     def sleep(self, ram_check=None, timeout: float = 120.0) -> dict:
         """SLEEP: the engine gives its expert cache's VRAM back (its experts stay in RAM), then the driver moves the
@@ -260,6 +279,17 @@ class EngineControl:
         why the rest would not fit in RAM (None: it fits). Caller holds the service FIFO and the control lines.
         ValueError: not asleep (the engine is as it was)."""
         with self.sleep_lock:
+            if self._sleeps_by_itself_here():        # the engine moves its own state: the RAM is asked first
+                why = ram_check() if ram_check is not None else None
+                if why is not None:
+                    raise why if isinstance(why, ValueError) else ValueError(why)
+                free = {g: vram.free_mib(g) for g in range(vram.gpu_count())}
+                out = self._vram_command("SLEEP", timeout)
+                # what each card gave back is what the wake needs there again
+                gave = {g: (vram.free_mib(g) or 0) - was for g, was in free.items() if was is not None}
+                self.parked = {g: mib for g, mib in gave.items() if mib > 0} or None
+                self.asleep = True
+                return out
             out = self._vram_command("SLEEP", timeout)
             why = ram_check() if ram_check is not None else None
             held = None
@@ -283,6 +313,15 @@ class EngineControl:
             if why is not None:
                 raise WakeBlocked(why)
             t = time.time()
+            if self._sleeps_by_itself_here():        # the engine puts its own state back
+                try:
+                    out = self._vram_command("WAKE", timeout)
+                except ValueError as e:              # a card has no room: the state stays in host memory
+                    raise WakeBlocked(str(e)) from None
+                finally:
+                    self.restore_s = time.time() - t
+                self.asleep = False
+                return out
             why = suspend.resume(self.proc.pid)
             self.restore_s = time.time() - t
             if why is None:

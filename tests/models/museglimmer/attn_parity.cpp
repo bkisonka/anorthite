@@ -6,6 +6,7 @@
 #include "basalt/models/museglimmer/kernels.hpp"
 
 #include <cuda_fp16.h>
+#include <cuda_fp8.h>
 #include <cuda_runtime.h>
 
 #include <algorithm>
@@ -57,6 +58,33 @@ uint8_t e4m3_nearest(float v) {
     return (uint8_t) (best | (std::signbit(v) ? 0x80 : 0));
 }
 
+// One position's keys (or values) x [KV][HD] into its int8 or E4M3 cell (kernels.hpp kv_cell_bytes), x then the values
+// the kernel decodes from it: a code times its scale, rounded to fp16.
+void to_cell(mg::KvType t, float* x, int n_kv, uint8_t* cell) {
+    constexpr int HD = mg::kHeadDim, GR = mg::kKvGroup;
+    for (int h = 0; h < n_kv; ++h)
+        for (int g = 0; g < HD; g += GR) {
+            float* v = x + h * HD + g;
+            if (t == mg::KvType::F8) {
+                for (int i = 0; i < GR; ++i) {
+                    const __nv_fp8_storage_t c = __nv_cvt_float_to_fp8(v[i], __NV_SATFINITE, __NV_E4M3);
+                    cell[h * HD + g + i] = c;
+                    v[i] = __half2float(__half(__nv_cvt_fp8_to_halfraw(c, __NV_E4M3)));
+                }
+                continue;
+            }
+            float amax = 0.f;
+            for (int i = 0; i < GR; ++i) amax = std::max(amax, std::fabs(v[i]));
+            const __half sc = __float2half_rn(amax / 127.0f);
+            const float s = __half2float(sc);
+            std::memcpy(cell + n_kv * HD + (h * (HD / GR) + g / GR) * 2, &sc, 2);
+            for (int i = 0; i < GR; ++i) {
+                const int c = std::max(-127, std::min(127, (int) std::nearbyint(v[i] / s)));
+                cell[h * HD + g + i] = (uint8_t) (int8_t) c;
+                v[i] = __half2float(__float2half_rn((float) c * s));
+            }
+        }
+}
 // One layer: `rows` positions from pos0 over keys [max(0, p - window + 1), p] (window 0: [0, p]), a cache of `cap` cells.
 // Check the data exchanged between cards independently of peer access. Decode the two groups
 // into separate buffers on this device, then check every BF16 result against the full launch.

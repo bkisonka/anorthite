@@ -30,9 +30,16 @@ def arc_evictable_mib() -> int:
 
 
 def available_ram_mib() -> int | None:
-    """MemAvailable and what the ZFS cache gives back, in MiB."""
-    avail = meminfo_mib("MemAvailable")
-    return None if avail is None else avail + arc_evictable_mib()
+    """The RAM a program can still take, in MiB: MemAvailable from /proc/meminfo, else psutil's figure; None when
+    neither answers."""
+    available = meminfo_mib("MemAvailable")
+    if available is not None:
+        return available
+    try:
+        import psutil
+        return int(psutil.virtual_memory().available) >> 20
+    except Exception:  # noqa: BLE001 - psutil is optional here
+        return None
 
 
 class ServiceSleep:

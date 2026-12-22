@@ -30,10 +30,13 @@ option(BUILD_TESTING "Build the tests and parity programs" OFF)
 option(BASALT_BUILD_BENCH "Build microbenchmark executables when BUILD_TESTING is ON" OFF)
 # Covers the project's own C++ and CUDA sources only; off by default so a newer compiler's new warning cannot break a user build.
 option(WERROR "Treat compiler warnings as errors" OFF)
-# Optional peer architectures: building the peer-tier kernels for sm_89 (Ada) in addition to sm_120
-# allows a non-Blackwell card to serve as the expert tier, but adds build time.
-option(PEER_ADA "Compile peer kernels for sm_89 (Ada) in addition to sm_120" OFF)
-option(PEER_AMPERE "Compile peer kernels for sm_86 and sm_80 (Ampere) in addition to sm_120" OFF)
+# Older cards. Every kernel has a form for compute capability 8.9 (Ada, RTX 40) and 8.6 (Ampere, RTX 30), so such a
+# card can be the main card or a second card. Each option adds its architecture to CMAKE_CUDA_ARCHITECTURES: both on
+# is the same build as -DCMAKE_CUDA_ARCHITECTURES="120;89;86". Each architecture adds its share of build time.
+option(PEER_ADA "Also build for sm_89 (Ada): adds 89 to CMAKE_CUDA_ARCHITECTURES" OFF)
+# Upstream's PEER_AMPERE compiles only the peer-tier kernels for sm_86 and sm_80, for an expert-tier card. Here 86 is a
+# whole architecture (above) and nothing is built for sm_80 (cmake/core_libs.cmake).
+option(PEER_AMPERE "Also build for sm_86 (Ampere): adds 86 to CMAKE_CUDA_ARCHITECTURES" OFF)
 option(BASALT_NVTX "NVTX ranges and marks in domain basalt (header-only, no cost without a tool attached)" ON)
 # Test-only failure injection in the async loan return (env BASALT_TEST_LOAN_FAIL_BATCH); off in shipped builds.
 option(BASALT_TEST_INJECTION "Compile the loan-return failure-injection test hook" OFF)
@@ -81,10 +84,55 @@ endif()
 # the CUDA language gives the .cu compile rules but not the imported targets, so the runtime is brought in explicitly
 # for the host-side programs that call it themselves
 find_package(CUDAToolkit REQUIRED)
-# Main kernels (NVFP4 tensor cores, TMA, Blackwell instructions) compile for sm_120 only.
-# When PEER_ADA or PEER_AMPERE is enabled, peer kernels (Q8_1/Q2_0 expert rows, standard CUDA) additionally
-# compile for sm_89 (Ada) or sm_86 / sm_80 (Ampere) so a non-Blackwell card can serve as the expert tier.
-# cmake/target_arch.cmake has checked CMAKE_CUDA_ARCHITECTURES: one capability, 12.0 or 12.1 (BASALT_CUDA_CC).
+# Three architectures: the Blackwell one (cmake/target_arch.cmake: 12.0 or 12.1, the full engine), 89 (Ada, e.g.
+# -DCMAKE_CUDA_ARCHITECTURES=89) and 86 (Ampere). Below 9.0 the kernels that need thread-block clusters, bulk async
+# copies or FP4 tensor cores are compiled out and their callers take the plain kernels instead; below 8.9 the same
+# holds for the E4M3 conversion and the E4M3 tensor-core products.
+function(basalt_add_older_arch _number)
+  foreach(_a IN LISTS CMAKE_CUDA_ARCHITECTURES)
+    string(REGEX REPLACE "[-a].*$" "" _base "${_a}")
+    if(_base STREQUAL "${_number}")
+      return()
+    endif()
+  endforeach()
+  # a normal variable over the cache entry: every target below takes it
+  set(CMAKE_CUDA_ARCHITECTURES "${CMAKE_CUDA_ARCHITECTURES};${_number}" PARENT_SCOPE)
+endfunction()
+if(PEER_ADA)
+  basalt_add_older_arch(89)
+endif()
+if(PEER_AMPERE)
+  basalt_add_older_arch(86)
+endif()
+set(_basalt_has_sm90 FALSE)
+foreach(_a IN LISTS CMAKE_CUDA_ARCHITECTURES)
+  string(REGEX REPLACE "[-a].*$" "" _base "${_a}")     # 120-real / 120a are still 120
+  if(NOT (_base STREQUAL "89" OR _base STREQUAL "86"))
+    set(_basalt_has_sm90 TRUE)
+  endif()
+endforeach()
+if(NOT _basalt_has_sm90)
+  # Nothing in the build has thread-block clusters (gdn_window.cu drops __cluster_dims__ in every compile pass).
+  add_compile_definitions($<$<COMPILE_LANGUAGE:CUDA>:BASALT_ARCH_BELOW_SM90=1>)
+endif()
+# The architectures of a target whose Blackwell code needs the "a" instructions (the block-scaled mma, the E2M1
+# conversions): 120a-real (121a-real) for the Blackwell one, 89-real for an 89 and 86-real for an 86, where the same
+# files build their older-card kernels instead. A Blackwell-only build gets the "a" one alone; a target with no
+# older-card form takes BASALT_CUDA_ARCH_A.
+set(BASALT_CUDA_ARCHS_A "")
+foreach(_a IN LISTS CMAKE_CUDA_ARCHITECTURES)
+  string(REGEX REPLACE "[-a].*$" "" _base "${_a}")
+  if(_base STREQUAL "89" OR _base STREQUAL "86")
+    list(APPEND BASALT_CUDA_ARCHS_A ${_base}-real)
+  else()
+    list(APPEND BASALT_CUDA_ARCHS_A ${_base}a-real)
+  endif()
+endforeach()
+list(REMOVE_DUPLICATES BASALT_CUDA_ARCHS_A)
+# The architectures the build holds device code for (include/basalt/build_archs.hpp): the engine refuses a card of
+# another one at start. A Blackwell main card with an Ada tier card needs both: -DCMAKE_CUDA_ARCHITECTURES="120;89".
+string(REPLACE ";" "," _basalt_arch_list "${CMAKE_CUDA_ARCHITECTURES}")
+add_compile_definitions(BASALT_CUDA_ARCHS="${_basalt_arch_list}")
 message(STATUS "basalt: CUDA arch ${CMAKE_CUDA_ARCHITECTURES}")
 # The CUDA runtime is linked statically everywhere (CUDA code takes it so by default, CMAKE_CUDA_RUNTIME_LIBRARY), so a
 # program never needs a cudart library at run time; only the driver's own library loads. cuBLAS is reached through

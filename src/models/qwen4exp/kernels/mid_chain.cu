@@ -799,8 +799,17 @@ MFn mid_pick(int T, int q, int z, int o, bool st = false) {
 }
 }  // namespace
 
+#ifndef MID_VARIANT
+// the compute capability 8.9 kernel (mid_chain_ada.cu), at Flash-Next's width
+bool mid_ada_device();
+void mid_ada_init();
+bool mid_ada_supported(const MidChainArgs& a);
+void mid_ada(const MidChainArgs& a, void* stream);
+#endif
+
 void MID_FN(mid_chain_init)() {
 #ifndef MID_VARIANT
+    if (mid_ada_device()) { mid_ada_init(); return; }
     mid_chain_init_a3b();
 #endif
     MidDev& d = mid_dev();
@@ -852,10 +861,12 @@ int mid_chain_ring_slots(int type_q, int type_z, int type_o) { return make_geo(t
 
 #ifndef MID_VARIANT
 // the out phase adds a row as dense_tc_one does (a Q8_0 row too long for the tile's smem part: as the two-warp-group
-// 1024-value chunks). dense_tc runs the int8-row form as dense_sk wherever dense_sk takes the shape, on every card, and
-// at n_in 4096 dense_sk adds an int8-row row in dense_tc_one's order, so there the int8-row form needs no particular
-// layout. At n_in 2048 dense_sk adds in the pair kernel's order instead, which the out phase does not.
+// 1024-value chunks); the 8.9 kernel's as dense_tc's one-warp-group split kernel. dense_tc runs the int8-row form as
+// dense_sk wherever dense_sk takes the shape, on every card, and at n_in 4096 dense_sk adds an int8-row row in
+// dense_tc_one's order, so there the int8-row form needs no particular layout. At n_in 2048 dense_sk adds in the pair
+// kernel's order instead, which the out phase does not.
 bool mid_chain_out_exact(int type_o, const void* wo, int n_in, int n_out) {
+    if (mid_ada_device()) return dense_tc_layout(type_o, n_in, n_out, wo) == DenseTcLayout::split1;
     if (type_o == kNativeI8Row && n_in == 4096 && dense_sk_supported(n_in, kMidChainMaxT, n_out, 0, wo, nullptr, nullptr)) return true;
     return dense_tc_layout(type_o, n_in, n_out, wo) == (type_o == 8 && n_in > 512 * O_Q8_SMEM_CH ? DenseTcLayout::split2 : DenseTcLayout::one);
 }
@@ -863,6 +874,7 @@ bool mid_chain_out_exact(int type_o, const void* wo, int n_in, int n_out) {
 
 bool MID_FN(mid_chain_supported)(const MidChainArgs& a) {
 #ifndef MID_VARIANT
+    if (mid_ada_device()) return a.rec.n_embd != 2048 && mid_ada_supported(a);
     if (a.rec.n_embd == 2048) return mid_chain_supported_a3b(a);
 #endif
     const MidDev& d = mid_dev();
@@ -876,6 +888,7 @@ bool MID_FN(mid_chain_supported)(const MidChainArgs& a) {
 
 void MID_FN(mid_chain)(const MidChainArgs& a, void* stream) {
 #ifndef MID_VARIANT
+    if (mid_ada_device()) { mid_ada(a, stream); return; }
     if (a.rec.n_embd == 2048) { mid_chain_a3b(a, stream); return; }
 #endif
     MidDev& d = mid_dev();

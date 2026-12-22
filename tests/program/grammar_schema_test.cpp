@@ -608,6 +608,7 @@ using namespace grammar_schema_test;
 int run_grammar_schema_test() {
     set_test_tool_form();
     test_json_args();
+    test_json_name_only();
     test_request();
     test_scalars();
     test_enum_const();

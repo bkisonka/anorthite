@@ -416,6 +416,18 @@ void pick_rows(int nv, int T, cudaStream_t s, std::mt19937& rng) {
     }
     const std::vector<int> ids = get(out, (size_t) T);
     const std::vector<float> ps = get(pr, (size_t) T);
+    {   // the three calls it replaces: the same bits
+        k::SamplerParams sp;
+        sp.greedy = true;
+        sp.temperature = 0.0f;
+        k::sample_tokens(dl, T, nv, nullptr, 0, sp, out, s);
+        k::row_top_prob(dl, T, nv, out, pr, s);
+        k::map_ids(out, dmap, T, s);
+        const bool same = get(out, (size_t) T) == ids && std::memcmp(get(pr, (size_t) T).data(), ps.data(), ps.size() * 4) == 0;
+        char what[96];
+        std::snprintf(what, sizeof what, "sample_greedy_top_prob %d rows of %d: argmax, probability and map calls", T, nv);
+        verdict(what, same, same ? "" : "differs");
+    }
     bool ok = true;
     int bad = 0;
     for (int t = 0; t < T && ok; ++t) {

@@ -19,6 +19,7 @@
 #include <utility>
 
 #include "basalt/kernels/cuda_launch.hpp"
+#include "basalt/kernels/tma_device.hpp"
 #include "basalt/log.hpp"
 
 namespace basalt::kernels::wgemm {
@@ -271,7 +272,7 @@ const Kernel& kernel_for(const Call& c, int nt) {
     if (c.fmt == Format::F8) return detail::f8(f8_warps(c), nt);
     if (c.fmt == Format::Bf16) return detail::bf16(nt);
     if (c.fmt == Format::Q8) return detail::q8(nt);
-    return swiglu ? detail::nvfp4_swiglu() : detail::nvfp4();
+    return swiglu ? detail::nvfp4_swiglu_plain(nt) : detail::nvfp4_plain(nt);   // (nt 1: the planning kernels)
 }
 
 }  // namespace
@@ -475,8 +476,9 @@ void gemm(const Call& c, const void* act, int T, const Workspace& ws, void* stre
     if (p.ks > 1 && ((size_t) groups * p.ks * kRows * pr > ws.partial_floats || (size_t) groups * p.tiles > ws.tickets_n))
         refuse("workspace too small", c);
     const int nt = T > 48 ? 8 : T > 32 ? 6 : (T + 7) / 8;   // 8-column tiles; a row's sums are the same in any
-    // an NVFP4 window runs the wide blocks over the plan's slices (the same sums), its tiles their rows'
-    const bool wide = c.fmt == Format::Nvfp4;
+    // an NVFP4 window runs the wide blocks over the plan's slices (the same sums), its tiles their rows'; a device without
+    // tensor copies the planning kernels' blocks
+    const bool wide = c.fmt == Format::Nvfp4 && tma_device();
     const Kernel& k = !wide ? kernel_for(c, nt)
                       : c.epi == Epilogue::SwiGLU ? detail::nvfp4_swiglu_wide(nt, c.m[0].rows, c.K)
                                                   : detail::nvfp4_wide(nt);

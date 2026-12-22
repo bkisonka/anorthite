@@ -432,8 +432,11 @@ bool load_request(const basalt::program::CommonOptions& o, const basalt::core::M
     lreq.rope = o.rope;
     lreq.route = o.route;
     lreq.kv_resident = o.kv_resident;
+    lreq.exact_tail = o.exact_tail;
     lreq.kv_floor = o.kv_floor;
     lreq.diag_rows = o.diag_rows;
+    lreq.expert_profile_save = o.expert_profile_save;
+    lreq.expert_profile_save_min = o.expert_profile_save_min;
     return true;
 }
 

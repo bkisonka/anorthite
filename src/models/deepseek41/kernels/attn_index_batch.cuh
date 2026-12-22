@@ -299,12 +299,63 @@ int device_sms() {
     return 128;
 }
 
+// Whether the current device runs the MXFP4 indexer kernels (the block-scaled MMA, compute capability 10.0 or up, in a
+// build with code for it). Otherwise the _ada kernels compute the same products in bf16.
+bool mxfp4_scores() {
+#ifdef BASALT_ARCH_BELOW_SM90
+    return false;
+#else
+    static std::atomic<signed char> known[64];   // per device: 0 unknown, 1 no, 2 yes
+    int dev = 0;
+    if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) {
+        (void) cudaGetLastError();
+        return true;
+    }
+    signed char k = known[dev].load(std::memory_order_acquire);
+    if (k == 0) {
+        int major = 0;
+        if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) != cudaSuccess) {
+            (void) cudaGetLastError();
+            return true;
+        }
+        k = major >= 10 ? 2 : 1;
+        known[dev].store(k, std::memory_order_release);
+    }
+    return k == 2;
+#endif
+}
+
 template <int kTok>
 void launch_idx_score_tc(dim3 g, cudaStream_t s, const float* iq, const float* iw, const int32_t* pos, int n_tokens,
                          const uint8_t* ik, int n_comp, int ratio, float w_scale, float* scores) {
+    if (!mxfp4_scores()) {
+        constexpr size_t kAdaSmem = tc_ada_smem_bytes<kTok>();
+        if constexpr (kAdaSmem > 49152) {
+            static std::atomic<bool> attr[64];
+            int dev = 0;
+            cudaGetDevice(&dev);
+            if (dev < 0 || dev >= 64 || !attr[dev].load(std::memory_order_acquire)) {
+                cudaFuncSetAttribute(idx_score_tc_ada_kernel<kTok>, cudaFuncAttributeMaxDynamicSharedMemorySize, (int) kAdaSmem);
+                if (dev >= 0 && dev < 64) attr[dev].store(true, std::memory_order_release);
+            }
+        }
+        idx_score_tc_ada_kernel<kTok><<<g, kTok * 64, kAdaSmem, s>>>(iq, iw, pos, n_tokens, ik, n_comp, ratio, w_scale, scores);
+        return;
+    }
     constexpr size_t kSmem = tc_smem_bytes<kTok>();
     static_assert(kSmem <= 49152, "MXFP4 indexer smem fits in default 48 KB dynamic shared memory");
     idx_score_tc_kernel<kTok><<<g, kTok * 64, kSmem, s>>>(iq, iw, pos, n_tokens, ik, n_comp, ratio, w_scale, scores);
+}
+
+void launch_idx_score_l2_tc(dim3 g, cudaStream_t s, const float* iq, const float* iw, const int32_t* pos,
+                            const uint8_t* ik, int n_comp, int ratio, int block_size, const int32_t* cand_ids,
+                            const int32_t* cand_n, float w_scale, float* scores) {
+    if (!mxfp4_scores())
+        idx_score_l2_tc_ada_kernel<<<g, kL2Threads, kL2AdaSmem, s>>>(iq, iw, pos, ik, n_comp, ratio, block_size, cand_ids,
+                                                                     cand_n, w_scale, scores);
+    else
+        idx_score_l2_tc_kernel<<<g, kL2Threads, kL2Smem, s>>>(iq, iw, pos, ik, n_comp, ratio, block_size, cand_ids, cand_n,
+                                                             w_scale, scores);
 }
 
 void run_level2_tc(const IndexerArgs& a, const float* iq, const float* iw, const int32_t* pos, int n_tokens,
@@ -313,7 +364,7 @@ void run_level2_tc(const IndexerArgs& a, const float* iq, const float* iw, const
     const int n_tiles = (max_cand + kTcRows - 1) / kTcRows;
     const int target = std::max(kL2Blocks, (6 * device_sms()) / n_tokens);
     const dim3 g(std::max(1, std::min(n_tiles, target)), n_tokens);
-    idx_score_l2_tc_kernel<<<g, kL2Threads, kL2Smem, s>>>(
+    launch_idx_score_l2_tc(g, s,
         iq, iw, pos, a.comp_ik, a.n_comp, a.ratio, a.block_size, a.cand_ids, a.cand_n, w_scale, scores);
     check_launch("idx_score_l2_tc");
     topk_l2_kernel<<<n_tokens, kTopkThreads, 0, s>>>(

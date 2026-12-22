@@ -147,8 +147,11 @@ Result Session::copy_cells_from(model::ModelSession& from, int64_t positions) {
 }
 
 // No cache to lend: all it holds is state the driver moves to host memory. Both cards' work is finished first.
-Result Session::set_low_memory(bool, int64_t&) {
+Result Session::set_low_memory(bool low, int64_t&) {
     if (!join_commit() || !sync_chain(st_)) return fail(m_.o.arch + ": " + cudaGetErrorString(cudaGetLastError()));
+    // where the driver cannot suspend the process the stack sleeps by itself: its large allocations go to host memory
+    std::string e;
+    if (!(low ? core::suspendable::sleep(e) : core::suspendable::wake(e))) return {Status::Error, m_.o.arch + ": " + e};
     return {};
 }
 

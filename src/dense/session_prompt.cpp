@@ -1,13 +1,45 @@
 // src/dense/session_prompt.cpp - a dense session's prompt: its chunks, an image's encoding and its rows.
 #include "session_internal.hpp"
 
+#include "basalt/dense/exact_tail.hpp"
+
 namespace basalt::dense {
 
+// The request's tokens as prompt chunks, but those among the prompt's last --exact-tail as decode windows.
 Result Session::prefill_chunk(const model::PrefillRequest& r) {
     if (r.n_tokens == 0) return {};
     const core::OnDevice on(m_.dev);   // the read may run on a worker thread (beside other sessions' windows)
     if (r.n_tokens < 0 || r.pos < 0 || r.pos > m_.o.max_context - r.n_tokens) return fail(m_.o.arch + ": the prompt passes the context");
     if (Result b = kv_back(r.pos + r.n_tokens); !b.ok()) return b;
+    if (r.n_tokens < 0 || r.pos < 0 || r.pos + r.n_tokens > m_.o.max_context) return fail(m_.o.arch + ": the prompt passes the context");
+    const int in_windows = exact_tail_rows(m_.o.exact_tail, r.n_tokens, tokens_after(r.total_tokens, r.n_tokens, r.rows_after));
+    if (in_windows == 0) return read_chunks(r);
+    model::PrefillRequest head = r;
+    head.n_tokens = r.n_tokens - in_windows;
+    if (head.n_tokens > 0) {
+        if (Result c = read_chunks(head); !c.ok()) return c;
+        if (r.stop && r.stop()) return {};
+    }
+    return read_windows(r, head.n_tokens);
+}
+
+// Tokens [from, n) of a prompt request as decode windows, each kept whole: every product reads BF16 rows, where a
+// chunk rounds an NVFP4 matrix's rows to FP4.  The next call's settle commits the last one.
+Result Session::read_windows(const model::PrefillRequest& r, int from) {
+    for (int at = from; at < r.n_tokens;) {
+        model::DecodeRequest d;
+        d.tokens = r.tokens + at;
+        d.n_tokens = std::min(kWindow, r.n_tokens - at);
+        d.pos = r.pos + at;
+        if (Result w = decode_window(d); !w.ok()) return w;
+        at += d.n_tokens;
+        if (r.progress) r.progress(at);
+        if (at < r.n_tokens && r.stop && r.stop()) break;
+    }
+    return {};
+}
+
+Result Session::read_chunks(const model::PrefillRequest& r) {
     if (Result s = settle(r.pos); !s.ok()) return s;
     cells_valid_ = std::min(cells_valid_, r.pos);
     int completed = 0;
