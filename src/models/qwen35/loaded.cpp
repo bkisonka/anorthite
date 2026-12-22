@@ -497,14 +497,13 @@ bool Loaded::peer_place(const model::PeerPlacement& p, std::string&) {
 // sized; without room on that card the mode is refused.
 bool Loaded::plan_stage(const GgufFile& gg, const dense::Geometry& g, const model::GpuCards& gpus, std::string& err) {
     const int dev = gpus.cards[1].device;
-    // the prompt path's kernels are compiled for this build's own architectures only (its Blackwell one and 8.9; the
-    // start checks the build holds the card's), and the peer's whole job here is the prompt split: -DPEER_AMPERE=ON
-    // widens the expert kernels, which this model has none of. An older second card is refused rather than handed
-    // layers it has no kernel image for.
+    // the prompt path's kernels are compiled for every architecture this build holds (the start refuses a card the
+    // build has no code for), and the peer's whole job here is the prompt split. An older second card is refused
+    // rather than handed layers the build has no kernel image for.
     const int pmaj = gpus.cards[1].info.cc_major, pmin = gpus.cards[1].info.cc_minor;
-    if (!core::cuda_cc_is_ours(pmaj, pmin) && !(pmaj == 8 && pmin == 9)) {
+    if (!core::cuda_cc_engine_compiled(pmaj, pmin)) {
         err = "gpu-mode peer: " + gpus.cards[1].label + " reads no prompt layers; they run on " +
-              core::cuda_cc_name() + " or sm_89 only";
+              core::cuda_cc_name() + ", sm_89 or sm_86";
         return false;
     }
     {

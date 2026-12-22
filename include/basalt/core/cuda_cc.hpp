@@ -28,7 +28,10 @@ inline constexpr bool cuda_cc_engine_compiled(int major, int minor) {
     return cuda_cc_is_ours(major, minor) || (major == 8 && (minor == 9 || minor == 6) && build_has_arch(major, minor));
 }
 
-/// Whether this build carries peer cubins for a card of compute capability major.minor.
+/// Whether this build carries peer cubins for a card of compute capability major.minor. This fork builds 86 as a whole
+/// architecture (the root CMakeLists.txt), so the upstream peer-only form (BASALT_PEER_AMPERE, which cmake/core_libs.cmake
+/// sets in an upstream build) is never defined here and this equals cuda_cc_engine_compiled; the branch stays so an
+/// upstream-style build keeps its answer.
 inline constexpr bool cuda_cc_peer_compiled(int major, int minor) {
     if (cuda_cc_engine_compiled(major, minor)) return true;
 #if defined(BASALT_PEER_AMPERE)

@@ -405,7 +405,10 @@ E4M3 conversion nor E4M3 tensor cores:
 Both older generations lack thread-block clusters (they start at compute capability 9.0), so the 8-bit hyper-connection
 read runs there in the Ada port's flat form (`hc8_gr.cu`) in place of the cluster pair. The persistent 8.9 kernels (`hc_read_ada`,
 `hc_fused_ada`, `mid_chain_ada`) are built at Flash-Next's widths: a model of another width (Qwen4-35B-A3B, 2,048)
-takes the general kernels on an older card.
+takes the general kernels on an older card. Each persistent kernel also needs its grid resident (one CTA an SM, with its
+shared memory): a card with fewer SMs than the kernel's classes takes the plain kernels instead — `hc_read_ada` alone
+holds 32 classes, so an RTX 3060 (28 SMs) runs the plain read while an RTX 3090 (82) runs the persistent one; the
+engine logs the reason at start.
 
 Measured on one RTX 3090 on Windows (24 GB, a PCIe 4.0 x2 slot, the `"120;89;86"` binary, CUDA 13.0):
 
