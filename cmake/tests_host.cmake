@@ -351,6 +351,15 @@ basalt_cpu_test(NAME admission_floor_test COMMAND admission_floor_test)
 set_tests_properties(admission_floor_test PROPERTIES TIMEOUT 60)
 # the reply text's RT path: decode_token (raw pieces, SPM's U+2581) and the
 # complete UTF-8 prefix that splits deltas at sequence boundaries (CPU only)
+# the F2 golden harness's C++ side: minja renders the default qwen35 template
+# raw (no polyfills, no bos/eos) - the acceptance matches the python oracle
+# byte for byte (tests/program/render_golden_fixture.json)
+add_executable(render_golden_test tests/program/render_golden_test.cpp)
+target_include_directories(render_golden_test PRIVATE vendor/minja/include vendor/minja include)
+target_link_libraries(render_golden_test PRIVATE warnings)
+basalt_cpu_test(NAME render_golden_test COMMAND render_golden_test)
+set_tests_properties(render_golden_test PROPERTIES TIMEOUT 60)
+
 add_executable(reply_text_test tests/program/reply_text_test.cpp)
 target_include_directories(reply_text_test PRIVATE include)
 target_link_libraries(reply_text_test PRIVATE warnings)

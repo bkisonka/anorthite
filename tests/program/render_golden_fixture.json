@@ -1,0 +1,15 @@
+{
+  "add_generation_prompt": true,
+  "messages": [
+    {"role": "system", "content": "Ты отвечаешь кратко и по-русски."},
+    {"role": "user", "content": "Погода в Сочи?"},
+    {"role": "assistant", "content": "", "tool_calls": [
+      {"id": "call_1", "type": "function",
+       "function": {"name": "get_weather", "arguments": {"city": "Сочи", "days": 2}}}]},
+    {"role": "tool", "content": "солнечно, +25"},
+    {"role": "user", "content": [{"type": "text", "text": "А завтра?"}]}
+  ],
+  "tools": [{"type": "function", "function": {"name": "get_weather",
+      "description": "Погода в городе",
+      "parameters": {"type": "object", "properties": {"city": {"type": "string"}, "days": {"type": "integer"}}}}}]
+}
