@@ -9,6 +9,13 @@
 add_library(serve_policy STATIC src/program/serve/batch_plan.cpp src/program/serve/decode_gaps.cpp)
 target_include_directories(serve_policy PUBLIC include)
 target_link_libraries(serve_policy PUBLIC platform warnings)
+# the MSG verb's fallback chat template (F2): compiled in, so the engine
+# renders chat with no serve/ beside it
+set(_basalt_chat_template_src ${CMAKE_CURRENT_SOURCE_DIR}/serve/chat_template.jinja)
+file(READ ${_basalt_chat_template_src} _basalt_chat_template_default)
+set(_basalt_chat_inc ${CMAKE_BINARY_DIR}/generated/chat_template_default.inc)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/generated)
+file(WRITE ${_basalt_chat_inc} "namespace basalt::program::serve {\n// generated from serve/chat_template.jinja (the MSG verb's fallback template)\nstatic const char* const kChatTemplateDefault = R\"BASALT_TPL(${_basalt_chat_template_default})BASALT_TPL\";\n}\n")
 
 add_library(serve_shared STATIC src/program/serve/commands.cpp
             src/program/serve/runtime_state.cpp
@@ -34,7 +41,7 @@ add_library(serve_shared STATIC src/program/serve/commands.cpp
             src/program/serve/session_write.cpp
             src/program/cli/tokens.cpp
             src/program/cli/help.cpp)
-target_include_directories(serve_shared PUBLIC include PRIVATE ${_gpu_include_directories} ${CMAKE_CURRENT_SOURCE_DIR}/src/program/tokenizer)
+target_include_directories(serve_shared PUBLIC include ${CMAKE_BINARY_DIR}/generated ${CMAKE_SOURCE_DIR}/vendor/minja/include ${CMAKE_SOURCE_DIR}/vendor/minja PRIVATE ${_gpu_include_directories} ${CMAKE_CURRENT_SOURCE_DIR}/src/program/tokenizer)
 target_link_libraries(serve_shared PUBLIC serve_policy adapter_files tiers model engine_session grammar tokenizer spec trace_recorder ${_gpu_runtime_target})
 
 add_executable(basalt src/program/generate.cpp

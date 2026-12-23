@@ -3,6 +3,7 @@
 #include "basalt/program/flag_rules.hpp"
 #include "basalt/protocol.hpp"
 #include "state.hpp"
+#include "chat_render.hpp"
 #include "basalt_git.h"
 #include "basalt_version.h"
 #include "basalt/platform/cpu.hpp"
@@ -406,6 +407,22 @@ int Runtime::init_protocol() {
         // here (`plain` byte spans are text; pre-tokenizing starts afresh at each `cut` byte offset) and hand the main
         // loop the matching GEN/SGEN/BGEN line, with "@<seq>" where the ids would be.  False: the input ends inside the
         // payload.
+        // tokenize a rendered prompt and hand the main loop `GEN @seq` (the
+        // GENT tail; the MSG verb renders first and lands here)
+        auto gent_push = [&](const std::string& text, bool sp, const std::string& head,
+                             std::string& line_out) -> bool {
+            std::vector<int32_t> tids;
+            std::string terr;
+            if (!text_tokenizer.encode(text, sp, {}, {}, tids, terr)) { line_out = "ERR tokenizer: " + terr; return true; }
+            if (tids.empty()) { line_out = "ERR empty prompt"; return true; }
+            std::lock_guard<std::mutex> lk(gent_mu);
+            const uint64_t seq = ++gent_seq;
+            gent_ids[seq] = std::move(tids);
+            constexpr size_t kGentIdsMax = 256;
+            while (gent_ids.size() > kGentIdsMax) gent_ids.erase(gent_ids.begin());
+            line_out = head + " @" + std::to_string(seq);
+            return true;
+        };
         auto take_text = [&](const std::string& head_line, std::string& line_out) -> bool {
             std::vector<std::string> tk;
             {
@@ -464,6 +481,8 @@ int Runtime::init_protocol() {
             std::string terr;
             if (!text_tokenizer.encode(payload, sp, spans, cuts, tids, terr)) { line_out = "ERR_GENT tokenizer: " + terr; return true; }
             if (tids.empty()) { line_out = "ERR_GENT empty prompt"; return true; }
+            // (the gent_ids bookkeeping below is the shared tail; the MSG verb
+            // lands here through gent_push with the rendered text)
             if (tk[0] == "PROMPT") {
                 const size_t n = tids.size();
                 const uint64_t handle = hold_prompt({std::move(tids), false});
@@ -479,6 +498,44 @@ int Runtime::init_protocol() {
             while (gent_ids.size() > kGentIdsMax) gent_ids.erase(gent_ids.begin());   // cap unclaimed requests
             line_out = head + " @" + std::to_string(seq);
             return true;
+        };
+        // MSG <max_new> [k=v ...] <nbytes> + the JSON body (F2): {"messages": [...],
+        // "tools": [...]?, "add_generation_prompt": bool?, "kwargs": {...}?} - the
+        // pack's chat template renders through minja, the text rides the plain
+        // GENT path (tokenize here, `GEN @seq` to the main loop).  Failures say
+        // `ERR ...` (the daemon driver maps them; the python layer ignores them).
+        auto take_msg = [&](const std::string& head_line, std::string& line_out) -> bool {
+            std::vector<std::string> tk;
+            {
+                std::istringstream is(head_line);
+                for (std::string w; is >> w;) tk.push_back(w);
+            }
+            long long nbytes = -1;
+            std::string head = tk.size() > 1 ? "GEN " + tk[1] : "GEN";   // max_new rides the rewritten GEN line
+            for (size_t i = 2; i < tk.size(); ++i) {
+                if (tk[i].find('=') != std::string::npos) head += " " + tk[i];
+                else if (nbytes < 0) {
+                    char* nb_end = nullptr;
+                    errno = 0;
+                    const long long parsed = std::strtoll(tk[i].c_str(), &nb_end, 10);
+                    if (nb_end != tk[i].c_str() && *nb_end == '\0' && errno == 0) nbytes = parsed;
+                }
+            }
+            if (tk.size() < 2 || nbytes < 0 || nbytes > (1LL << 31)) {
+                line_out = "ERR bad header: MSG <max_new> [k=v ...] <nbytes>";
+                return true;
+            }
+            std::string payload;
+            if (!read_exact((size_t) nbytes, payload)) { line_out = "ERR the MSG body was cut short"; return false; }
+            if (!text_tokenizer_note.empty()) { line_out = "ERR " + text_tokenizer_note; return true; }
+            try {
+                const nlohmann::json body = nlohmann::json::parse(payload);
+                const std::string rendered = render_chat(chat_template_src(), body);
+                return gent_push(rendered, /*sp=*/true, head, line_out);
+            } catch (const std::exception& e) {
+                line_out = std::string("ERR msg render: ") + e.what();
+                return true;
+            }
         };
         while (getline_fd(l)) {
             if (!l.empty() && l.back() == '\r') l.pop_back();
@@ -505,6 +562,17 @@ int Runtime::init_protocol() {
             if (l.rfind("PFREE ", 0) == 0) {
                 prompt_free_input(l);
                 continue;
+            }
+            if (l.rfind("MSG ", 0) == 0) {
+                std::string rewritten;
+                const bool framed = take_msg(l, rewritten);
+                l = rewritten;
+                if (!framed) {   // the input ended inside the payload: report it
+                    std::lock_guard<std::mutex> lk(in_mu);
+                    in_lines.push_back(l);
+                    in_cv.notify_one();
+                    break;
+                }
             }
             if (l.rfind("GENT ", 0) == 0 || l.rfind("SGENT ", 0) == 0 || l.rfind("BGENT ", 0) == 0 ||
                 l.rfind("PROMPT ", 0) == 0) {

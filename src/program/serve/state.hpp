@@ -1,6 +1,8 @@
 // src/program/serve/state.hpp - the server's state every model shares, and what a model answers.
 #pragma once
 
+#include "chat_template_default.inc"
+
 #include "../cli/tokens.hpp"
 #include "batch_plan.hpp"
 #include "console_stats.hpp"
@@ -421,6 +423,27 @@ public:
     // GENT: the request text arrives as bytes and the reader thread turns it into ids, from the pack's tokenizer tables
     basalt::program::Tokenizer text_tokenizer{};
     std::string text_tokenizer_note{};
+    // the MSG verb's chat template (F2): the pack's tokenizer/chat_template.jinja
+    // section, else the compiled-in default; cached after the first call
+    std::mutex chat_template_mu{};
+    bool chat_template_loaded = false;
+    std::string chat_template_cache{};
+    /// The pack's chat template text (throws on a read failure; the default
+    /// stands in when the pack carries no template - the qwen4exp packs do not).
+    const std::string& chat_template_src() {
+        std::lock_guard<std::mutex> lock(chat_template_mu);
+        if (!chat_template_loaded) {
+            chat_template_loaded = true;
+            if (model_file.find("tokenizer/chat_template.jinja")) {
+                std::vector<uint8_t> raw;
+                std::string rerr;
+                if (basalt::core::read_range(model_file.range("tokenizer/chat_template.jinja"), raw, rerr))
+                    chat_template_cache.assign(raw.begin(), raw.end());
+            }
+            if (chat_template_cache.empty()) chat_template_cache = kChatTemplateDefault;
+        }
+        return chat_template_cache;
+    }
     /// The raw bytes an ordinary token stands for; empty for special/control tokens or when the tokenizer is unavailable.
     std::string_view token_bytes(int32_t id) const;
     bool lookup_prompt_rows = false;
