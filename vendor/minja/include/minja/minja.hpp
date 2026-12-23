@@ -1322,9 +1322,11 @@ private:
     std::shared_ptr<Expression> left;
     std::shared_ptr<Expression> right;
     Op op;
+    std::shared_ptr<Expression> is_arg_;   // basalt fork: the bare argument of `is sameas <expr>`
 public:
     BinaryOpExpr(const Location & loc, std::shared_ptr<Expression> && l, std::shared_ptr<Expression> && r, Op o)
         : Expression(loc), left(std::move(l)), right(std::move(r)), op(o) {}
+    void set_is_arg(std::shared_ptr<Expression> && a) { is_arg_ = std::move(a); }
     Value do_evaluate(const std::shared_ptr<Context> & context) const override {
         if (!left) throw std::runtime_error("BinaryOpExpr.left is null");
         if (!right) throw std::runtime_error("BinaryOpExpr.right is null");
@@ -1347,6 +1349,19 @@ public:
               if (name == "iterable") return l.is_iterable();
               if (name == "sequence") return l.is_array();
               if (name == "defined") return !l.is_null();
+              // basalt fork: jinja2's `sameas` identity test (the muse template's
+              // `d is not sameas false`); the argument rides is_arg_
+              if (name == "sameas") {
+                if (!is_arg_) throw std::runtime_error("sameas expects an argument");
+                auto r = is_arg_->evaluate(context);
+                if (l.is_null() || r.is_null()) return l.is_null() && r.is_null();
+                if (l.is_boolean() || r.is_boolean())
+                  return l.is_boolean() && r.is_boolean() && l.to_bool() == r.to_bool();
+                if (l.is_string() && r.is_string())
+                  return l.get<std::string>() == r.get<std::string>();
+                if (l.is_number() && r.is_number()) return l.dump() == r.dump();
+                return l.dump() == r.dump();
+              }
               // basalt fork: jinja2's `is undefined` (the qwen35 template gates
               // its thinking block on `enable_thinking is undefined`).  A
               // variable the context misses evaluates to null here, so null
@@ -1561,9 +1576,24 @@ public:
             auto chars = vargs.args.empty() ? "" : vargs.args[0].get<std::string>();
             return Value(strip(str, chars, /* left= */ false, /* right= */ true));
           } else if (method->get_name() == "split") {
-            vargs.expectArgs("split method", {1, 1}, {0, 0});
+            // basalt fork: python's str.split takes (sep, maxsplit) - the
+            // deepseek template splits qualified names once
+            vargs.expectArgs("split method", {1, 2}, {0, 0});
             auto sep = vargs.args[0].get<std::string>();
-            auto parts = split(str, sep);
+            const long long maxsplit = vargs.args.size() == 2 ? vargs.args[1].get<int64_t>() : -1;
+            std::vector<std::string> parts;
+            if (maxsplit < 0) {
+              parts = split(str, sep);
+            } else {
+              size_t pos = 0;
+              for (long long k = 0; k < maxsplit; ++k) {
+                const size_t hit = str.find(sep, pos);
+                if (hit == std::string::npos) break;
+                parts.push_back(str.substr(pos, hit - pos));
+                pos = hit + sep.size();
+              }
+              parts.push_back(str.substr(pos));
+            }
             Value result = Value::array();
             for (const auto& part : parts) {
               result.push_back(Value(part));
@@ -1598,6 +1628,35 @@ public:
               else res[i] = std::tolower(res[i]);
             }
             return res;
+          } else if (method->get_name() == "format") {
+            // basalt fork: python str.format's positional subset ({}, {0}.. and
+            // {{ }} escapes; the hy4 template builds its special tokens with it)
+            vargs.expectArgs("format method", {1, 16}, {0, 0});
+            std::string fmt = str;
+            std::string out;
+            size_t i = 0, argi = 0;
+            while (i < fmt.size()) {
+              if (fmt[i] == '{' && i + 1 < fmt.size() && fmt[i + 1] == '{') { out += '{'; i += 2; continue; }
+              if (fmt[i] == '}' && i + 1 < fmt.size() && fmt[i + 1] == '}') { out += '}'; i += 2; continue; }
+              if (fmt[i] == '{') {
+                size_t close = fmt.find('}', i);
+                if (close == std::string::npos) { out += fmt[i]; ++i; continue; }
+                std::string spec = fmt.substr(i + 1, close - i - 1);
+                size_t idx = argi;
+                if (!spec.empty() && spec.find_first_not_of("0123456789") == std::string::npos) {
+                  idx = (size_t) std::stoull(spec);
+                }
+                if (idx >= vargs.args.size()) out += "";
+                else if (vargs.args[idx].is_string()) out += vargs.args[idx].get<std::string>();
+                else out += vargs.args[idx].dump();
+                ++argi;
+                i = close + 1;
+                continue;
+              }
+              out += fmt[i];
+              ++i;
+            }
+            return out;
           } else if (method->get_name() == "replace") {
             vargs.expectArgs("replace method", {2, 3}, {0, 0});
             auto before = vargs.args[0].get<std::string>();
@@ -1811,7 +1870,19 @@ private:
       if (it == end) return nullptr;
       if (*it == '"' || *it == '\'') {
         auto str = parseString();
-        if (str) return std::make_shared<Value>(*str);
+        if (str) {
+          // basalt fork: jinja2 concatenates adjacent string literals (the gemma
+          // template's multi-line raise_exception message relies on it)
+          auto save = it;
+          while (true) {
+            auto next = parseString();
+            if (!next) break;
+            *str += *next;
+            save = it;
+          }
+          it = save;
+          return std::make_shared<Value>(*str);
+        }
       }
       static std::regex prim_tok(R"(true\b|True\b|false\b|False\b|None\b)");
       auto token = consumeToken(prim_tok);
@@ -1974,10 +2045,26 @@ private:
               auto identifier = parseIdentifier();
               if (!identifier) throw std::runtime_error("Expected identifier after 'is' keyword");
 
-              return std::make_shared<BinaryOpExpr>(
+              // basalt fork: tests may take a bare argument (`d is not sameas
+              // false` in the muse template).  Only sameas needs one here.
+              std::shared_ptr<Expression> test_arg;
+              if (auto var = dynamic_cast<VariableExpr*>(identifier.get());
+                  var && var->get_name() == "sameas") {
+                auto save = it;
+                try {
+                  test_arg = parseLogicalOr();
+                  if (!test_arg) it = save;
+                } catch (...) {
+                  it = save;
+                  test_arg = nullptr;
+                }
+              }
+              auto op_expr = std::make_shared<BinaryOpExpr>(
                   left->location,
                   std::move(left), std::move(identifier),
                   negated ? BinaryOpExpr::Op::IsNot : BinaryOpExpr::Op::Is);
+              op_expr->set_is_arg(std::move(test_arg));
+              return op_expr;
             }
             auto right = parseStringConcat();
             if (!right) throw std::runtime_error("Expected right side of 'logical compare' expression");
@@ -2293,6 +2380,10 @@ private:
 
         while (it != end) {
             if (!consumeToken(",").empty()) {
+              // basalt fork: jinja2 tolerates a trailing comma before `]`
+              if (!consumeToken("]").empty()) {
+                return std::make_shared<ArrayExpr>(get_location(), std::move(elements));
+              }
               auto expr = parseExpression();
               if (!expr) throw std::runtime_error("Expected expression in array");
               elements.push_back(std::move(expr));
@@ -2326,6 +2417,10 @@ private:
 
         while (it != end) {
             if (!consumeToken(",").empty()) {
+                // basalt fork: jinja2 tolerates a trailing comma before `}`
+                if (!consumeToken("}").empty()) {
+                    return std::make_shared<DictExpr>(get_location(), std::move(elements));
+                }
                 parseKeyValuePair();
             } else if (!consumeToken("}").empty()) {
                 return std::make_shared<DictExpr>(get_location(), std::move(elements));
@@ -2730,8 +2825,47 @@ inline std::shared_ptr<Context> Context::builtins() {
   globals.set("raise_exception", simple_function("raise_exception", { "message" }, [](const std::shared_ptr<Context> &, Value & args) -> Value {
     throw std::runtime_error(args.at("message").get<std::string>());
   }));
-  globals.set("tojson", simple_function("tojson", { "value", "indent" }, [](const std::shared_ptr<Context> &, Value & args) {
-    return Value(args.at("value").dump(args.get<int64_t>("indent", -1), /* to_json= */ true));
+  // basalt fork: python's tojson takes ensure_ascii/separators/sort_keys (the
+  // hy4/inkling/muse templates pass them).  The default path stays the original
+  // dump - python's frontend defaults to ensure_ascii=False and (', ', ': ')
+  // spacing, which matched the oracle bit for bit; explicit separators and
+  // sort_keys go through nlohmann (compact separators, recursively sorted keys).
+  globals.set("tojson", Value::callable([=](const std::shared_ptr<Context> &, ArgumentsValue & args) -> Value {
+    auto value = args.args.at(0);
+    const bool sort_keys = args.has_named("sort_keys") && args.get_named("sort_keys").to_bool();
+    if (args.has_named("separators") || sort_keys) {
+      std::function<nlohmann::json(const nlohmann::json &)> sk = [&](const nlohmann::json & j) -> nlohmann::json {
+        if (j.is_object()) {
+          std::vector<std::string> ks;
+          for (auto it = j.begin(); it != j.end(); ++it) ks.push_back(it.key());
+          std::sort(ks.begin(), ks.end());
+          nlohmann::json out = nlohmann::json::object();
+          for (auto & k : ks) out[k] = sk(j[k]);
+          return out;
+        }
+        if (j.is_array()) {
+          nlohmann::json out = nlohmann::json::array();
+          for (auto & x : j) out.push_back(sk(x));
+          return out;
+        }
+        return j;
+      };
+      nlohmann::json j = nlohmann::json::parse(value.dump(-1, /* to_json= */ true));
+      if (sort_keys) j = sk(j);
+      return Value(j.dump(-1, ' ', false));   // compact separators (",", ":")
+    }
+    return Value(value.dump(-1, /* to_json= */ true));
+  }));
+  // basalt fork: jinja2's `dict(**kwargs)` / `dict(mapping)` (the deepseek
+  // template rebuilds messages with `dict(msg, content_blocks=blocks)`)
+  globals.set("dict", Value::callable([=](const std::shared_ptr<Context> &, ArgumentsValue & args) -> Value {
+    auto out = Value::object();
+    if (!args.args.empty()) {
+      auto & src = args.args[0];
+      if (src.is_object()) for (auto & k : src.keys()) out.set(k, src.at(k));
+    }
+    for (auto & [k, v] : args.kwargs) out.set(k, v);
+    return out;
   }));
   globals.set("items", simple_function("items", { "object" }, [](const std::shared_ptr<Context> &, Value & args) {
     auto items = Value::array();
@@ -2800,19 +2934,113 @@ inline std::shared_ptr<Context> Context::builtins() {
     });
     return Value(html_escape(args.at("text").get<std::string>()));
   }));
+  // basalt fork: jinja2's replace/lower/upper as FILTERS (the muse template
+  // chains `| replace(...)`; minja had them only as string methods)
+  auto str_transform = [](const std::string & name,
+                          const std::function<std::string(std::string)> & fn) {
+    return Value::callable([=](const std::shared_ptr<Context> &, ArgumentsValue & args) -> Value {
+      auto s = args.args.at(0).get<std::string>();
+      return Value(fn(std::move(s)));
+    });
+  };
+  globals.set("replace", Value::callable([=](const std::shared_ptr<Context> &, ArgumentsValue & args) -> Value {
+    args.expectArgs("replace", {3, 3}, {0, 0});
+    auto s = args.args.at(0).get<std::string>();
+    auto before = args.args.at(1).get<std::string>();
+    auto after = args.args.at(2).get<std::string>();
+    size_t pos = 0;
+    while ((pos = s.find(before, pos)) != std::string::npos) {
+      s.replace(pos, before.length(), after);
+      pos += after.length();
+    }
+    return Value(std::move(s));
+  }));
+  globals.set("lower", str_transform("lower", [](std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); });
+    return s;
+  }));
+  globals.set("upper", str_transform("upper", [](std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::toupper(c); });
+    return s;
+  }));
+  // basalt fork: jinja2's `float` filter (the inkling template normalizes its
+  // eff with `| float`)
+  globals.set("float", Value::callable([=](const std::shared_ptr<Context> &, ArgumentsValue & args) -> Value {
+    args.expectArgs("float", {1, 1}, {0, 1});
+    auto v = args.args.at(0);
+    try {
+      double d = 0;
+      if (v.is_number()) d = v.is_number_integer() ? (double) v.get<int64_t>() : v.get<double>();
+      else if (v.is_string()) d = std::stod(v.get<std::string>());
+      else if (v.is_boolean()) d = v.to_bool() ? 1.0 : 0.0;
+      else throw std::runtime_error("not a number");
+      return Value(d);
+    } catch (const std::exception &) {
+      if (args.has_named("default")) return args.get_named("default");
+      throw;
+    }
+  }));
   globals.set("count", simple_function("count", { "items" }, [](const std::shared_ptr<Context> &, Value & args) {
     return Value((int64_t) args.at("items").size());
   }));
-  globals.set("dictsort", simple_function("dictsort", { "value" }, [](const std::shared_ptr<Context> &, Value & args) {
-    if (args.size() != 1) throw std::runtime_error("dictsort expects exactly 1 argument (TODO: fix implementation)");
-    auto & value = args.at("value");
+  // basalt fork: dictsort takes case_sensitive (default false - the inkling
+  // template passes it); keys compare case-insensitively unless asked
+  globals.set("dictsort", Value::callable([=](const std::shared_ptr<Context> &, ArgumentsValue & args) -> Value {
+    args.expectArgs("dictsort", {1, 1}, {0, 1});
+    auto & value = args.args.at(0);
+    const bool case_sensitive = args.has_named("case_sensitive") &&
+                                args.get_named("case_sensitive").to_bool();
     auto keys = value.keys();
+    if (!case_sensitive) {
+      for (auto & k : keys) {
+        auto s = k.get<std::string>();
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); });
+        k = Value(std::move(s));
+      }
+    }
     std::sort(keys.begin(), keys.end());
     auto res = Value::array();
     for (auto & key : keys) {
       res.push_back(Value::array({key, value.at(key)}));
     }
     return res;
+  }));
+  // basalt fork: jinja2's `sort` filter (the deepseek template orders blocks
+  // with `| sort(attribute="_order")`).  Stable; numbers compare numerically,
+  // everything else by its dump.
+  globals.set("sort", Value::callable([=](const std::shared_ptr<Context> &, ArgumentsValue & args) -> Value {
+    args.expectArgs("sort", {1, 1}, {0, 2});
+    auto seq = args.args.at(0);
+    if (!seq.is_array() && !seq.is_string()) throw std::runtime_error("sort expects an array or a string");
+    bool reverse = false;
+    std::string attribute;
+    if (args.has_named("reverse")) reverse = args.get_named("reverse").to_bool();
+    if (args.has_named("attribute")) attribute = args.get_named("attribute").get<std::string>();
+    std::vector<Value> items;
+    for (size_t i = 0; i < seq.size(); ++i) items.emplace_back(seq.at(i));
+    auto key_of = [&](const Value & v) -> Value {
+      if (attribute.empty()) return v;
+      if (!v.contains(attribute)) return v;
+      return v.at(attribute);
+    };
+    auto less_of = [&](const Value & a, const Value & b) -> bool {
+      if (a.is_number() && b.is_number()) {
+        const double da = a.is_number_integer() ? (double) a.get<int64_t>() : a.get<double>();
+        const double db = b.is_number_integer() ? (double) b.get<int64_t>() : b.get<double>();
+        return da < db;
+      }
+      if (a.is_string() && b.is_string()) return a.get<std::string>() < b.get<std::string>();
+      return a.dump() < b.dump();
+    };
+    std::stable_sort(items.begin(), items.end(), [&](const Value & a, const Value & b) {
+      const Value & ka = key_of(a);
+      const Value & kb = key_of(b);
+      const bool lt = less_of(ka, kb);
+      return reverse ? !lt && !(less_of(kb, ka)) ? false : !lt : lt;
+    });
+    auto arr = Value::array();
+    for (auto & v : items) arr.push_back(v);
+    return arr;
   }));
   globals.set("join", simple_function("join", { "items", "d" }, [](const std::shared_ptr<Context> &, Value & args) {
     auto do_join = [](Value & items, const std::string & sep) {
@@ -2872,15 +3100,27 @@ inline std::shared_ptr<Context> Context::builtins() {
   globals.set("in", simple_function("in", { "item", "items" }, [](const std::shared_ptr<Context> &, Value & args) -> Value {
       return in(args.at("item"), args.at("items"));
   }));
-  globals.set("unique", simple_function("unique", { "items" }, [](const std::shared_ptr<Context> &, Value & args) -> Value {
-      auto & items = args.at("items");
+  globals.set("unique", Value::callable([=](const std::shared_ptr<Context> &, ArgumentsValue & args) -> Value {
+      // basalt fork: jinja2's unique takes case_sensitive (default false -
+      // strings dedup case-insensitively; the muse template passes it)
+      args.expectArgs("unique", {1, 1}, {0, 1});
+      auto & items = args.args.at(0);
       if (!items.is_array()) throw std::runtime_error("object is not iterable");
-      std::unordered_set<Value> seen;
+      const bool case_sensitive = args.has_named("case_sensitive") &&
+                                  args.get_named("case_sensitive").to_bool();
+      std::unordered_set<std::string> seen;
       auto result = Value::array();
       for (size_t i = 0, n = items.size(); i < n; i++) {
-        auto pair = seen.insert(items.at(i));
-        if (pair.second) {
-          result.push_back(items.at(i));
+        auto item = items.at(i);
+        std::string key;
+        if (item.is_string() && !case_sensitive) {
+          key = item.get<std::string>();
+          std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return std::tolower(c); });
+        } else {
+          key = item.dump();
+        }
+        if (seen.insert(key).second) {
+          result.push_back(item);
         }
       }
       return result;
