@@ -90,6 +90,12 @@ struct Json {
 bool parse_json(const char* text, size_t n, Json& out, std::string& err,
                 const std::function<bool(const std::string&)>& keep = {});
 
+/// The digest check's policy for every open() of this process (the gpu-plan path opens the pack three times, and the
+/// remote probe's sparse packs have no weight bytes to hash).  Auto — the sidecar verdict (a green pass skips the
+/// hash until the file changes); Full — hash despite a green verdict (the verdict is refreshed); Skip — trust the
+/// bytes (a sparse probe pack, a launch that relies on the downloader's whole-file hash).  Unknown names mean Auto.
+void set_digest_check(const std::string& mode) noexcept;
+
 class ModelFile {
 public:
     struct Section {

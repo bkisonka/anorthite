@@ -46,6 +46,10 @@ uint64_t FileRange::size() const {
 namespace {
 const uint8_t kZeroDigest[32] = {};   // a section entry with no digest: the container refuses it
 
+// The digest check's policy (set_digest_check, declared in the header, defined at the core's scope): 0 auto (the
+// sidecar verdict), 1 full (hash despite it), 2 skip.
+std::atomic<int> g_digest_check{0};
+
 // A large read without the file cache: block-aligned unbuffered reads into an aligned bounce buffer, copied out.
 // False when the file system, the platform or the allocation refuses, and the caller takes the ordinary read.
 bool pread_direct(const FileRange& range, void* dst, uint64_t n, uint64_t off) {
@@ -77,6 +81,10 @@ bool pread_direct(const FileRange& range, void* dst, uint64_t n, uint64_t off) {
 }
 
 }  // namespace
+
+void set_digest_check(const std::string& mode) noexcept {
+    g_digest_check.store(mode == "full" ? 1 : mode == "skip" ? 2 : 0, std::memory_order_relaxed);
+}
 
 bool read_range_at(const FileRange& r, uint64_t off, void* dst, uint64_t n, std::string& err) {
     constexpr uint64_t kMaxU64 = std::numeric_limits<uint64_t>::max();
@@ -482,6 +490,9 @@ bool ModelFile::open(const std::string& path, std::string& err, bool allow_parts
             }
         }
 #endif
+        const int policy = g_digest_check.load(std::memory_order_relaxed);
+        if (policy == 2) verified_before = true;         // skip: trust the bytes, hash nothing
+        else if (policy == 1) verified_before = false;   // full: hash despite a green verdict
         if (!verified_before) {
         std::atomic<uint32_t> next{0};
         std::atomic<bool> failed{false};

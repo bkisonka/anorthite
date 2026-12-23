@@ -68,6 +68,7 @@ struct CommonOptions {
     /// --kv-resident N|host: K/V streaming (N cells in VRAM, rest in page-locked RAM; 0: all in VRAM) or host NUMA VMM
     /// backing for the models that take it
     int64_t kv_resident = 0;
+    std::string digest_check = "auto";   ///< --digest-check: auto (the sidecar verdict), full (hash despite it), skip (trust the bytes)
     /// --exact-tail N: the prompt's last N tokens are read in decode windows (BF16 rows into every product) instead of
     /// prompt chunks (an NVFP4 matrix's rows rounded to FP4), for the models that take it; 0 = chunks only
     int64_t exact_tail = 0;

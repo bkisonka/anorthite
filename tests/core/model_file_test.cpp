@@ -11,6 +11,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <sys/stat.h>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -539,12 +541,17 @@ int main() {
         };
         reject("tail.basalt", "bytes past the container", "bytes past the container's size are refused");
 
-        {   // a flipped byte inside a section is refused with the section's name
+        {   // a flipped byte inside a section is refused with the section's name; the digest check's policy around it:
+            // skip trusts the bytes, full hashes despite a green sidecar, auto takes the verdict
             const std::string f = write_model(pd.path / "flip.basalt", {{"meta", meta}, {"dense", std::string(4096, 'x')}});
             ModelFile good;
             std::string ge;
             if (!good.open(f, ge)) { check(false, "flip: the clean pack opens: " + ge); }
             else {
+#ifndef _WIN32
+                struct stat pre{};
+                ::stat(f.c_str(), &pre);   // the green sidecar's identity (written by the clean open)
+#endif
                 const uint64_t at = good.find("dense")->offset + 17;   // inside the section's bytes
                 std::fstream io(f, std::ios::in | std::ios::out | std::ios::binary);
                 io.seekp((std::streamoff) at);
@@ -554,6 +561,40 @@ int main() {
                 check(!e.empty() && e.find("does not match its digest") != std::string::npos &&
                           e.find("'dense'") != std::string::npos,
                       "a flipped byte is refused with the section's name");
+
+#ifndef _WIN32
+                {   // restore the file's mtime to the green sidecar's: auto's identity matches and the flip is missed,
+                    // full hashes all the same, skip opens anything
+                    const std::filesystem::path fp = pd.path / "flip.basalt";
+                    const std::string sidecar = fp.string() + ".verified";
+                    check(std::filesystem::exists(sidecar), "the green pass wrote the sidecar");
+                    const auto again = [&](const std::filesystem::path& p) {
+                        ModelFile m2;
+                        std::string e2;
+                        return m2.open(p, e2) ? std::string() : e2;
+                    };
+                    const auto restore_mtime = [&] {
+                        struct timespec ts[2] = {pre.st_atim, pre.st_mtim};
+                        ::utimensat(AT_FDCWD, fp.c_str(), ts, 0);
+                    };
+                    restore_mtime();
+                    basalt::core::set_digest_check("auto");
+                    check(again(fp).empty(), "auto: a green sidecar skips the hash (the flip is missed)");
+                    basalt::core::set_digest_check("skip");
+                    check(again(fp).empty(), "skip: the pack opens unverified");
+                    restore_mtime();
+                    basalt::core::set_digest_check("full");
+                    {
+                        const std::string e2 = again(fp);
+                        check(!e2.empty() && e2.find("does not match its digest") != std::string::npos,
+                              "full: the pack is hashed despite the green sidecar");
+                    }
+                    basalt::core::set_digest_check("auto");
+                    restore_mtime();
+                    check(again(fp).empty(), "auto: back on the sidecar verdict");
+                    std::filesystem::remove(sidecar);
+                }
+#endif
             }
         }
         {   // a section entry with no digest is refused

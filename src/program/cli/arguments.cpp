@@ -3,6 +3,7 @@
 #include "tokens.hpp"
 
 #include "basalt/core/diag_names.hpp"
+#include "basalt/core/model_file.hpp"
 #include "basalt/core/suspendable.hpp"
 #include "basalt/core/kv_floor.hpp"
 #include "basalt/core/start_refusal.hpp"
@@ -297,6 +298,10 @@ std::optional<int> store_flag(const model::FlagRow& row, const model::FlagValue&
     }
     // the flags of several models that the common options hold: the table names the models that take each
     case Flag::kv: o.kv = text; break;
+    case Flag::digest_check:
+      o.digest_check = text;
+      basalt::core::set_digest_check(text);   // the policy is process-wide: every open honors it
+      break;
     case Flag::kv_resident: {
         const std::string val = args.next(row.name);
         if (val == "host" || val == "auto") {
