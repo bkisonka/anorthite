@@ -345,7 +345,8 @@ bool read_head(const platform::OpenedFile& file, std::vector<uint8_t>& head) {
 
 }  // namespace
 
-bool ModelFile::open(const std::string& path, std::string& err, bool allow_parts) {
+bool ModelFile::open(const std::string& path, std::string& err, bool allow_parts,
+                     bool verify_digest) {
     gguf_view_.reset();
     path_ = path;
     sections_.clear();
@@ -453,8 +454,10 @@ bool ModelFile::open(const std::string& path, std::string& err, bool allow_parts
     // Anorthite patch: every section's digest, checked at load, the sections in parallel (a 130 GB pack hashes for a
     // minute single-threaded, and startup waits for it).  The container names each section's SHA-256
     // (SectionEntry::sha256); a pack that does not match its header is refused before any of it is used — a flipped
-    // byte or bytes appended past the container must stop the start, not feed the model.
-    {
+    // byte or bytes appended past the container must stop the start, not feed the model.  `verify_digest` false skips
+    // the pass entirely: the CLI's identity pre-scan opens before any flag parses (--digest-check cannot be in force
+    // yet) and reads only the meta, and the remote probe's sparse pack has no weight bytes to hash.
+    if (verify_digest) {
         // Anorthite: the digest pass runs once per pack version, not once per open (the gpu-plan path opens the pack
         // three times, and every launch would otherwise hash the same 130 GB again).  A green pass writes the sidecar
         // <pack>.verified: the single file's size and mtime (nanoseconds) and the digest of the first 64 KiB (the

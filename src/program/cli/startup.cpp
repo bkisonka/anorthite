@@ -33,7 +33,9 @@ namespace {
 std::optional<int> resolve_adapter(const std::string& path, const model::ModelAdapter*& adapter,
                                    program::PackIdentity& identity, core::ModelFile& file, bool quiet = false) {
     std::string err;
-    if (!file.open(path, err, true) || !file.load_meta(err)) {
+    // the identity reads only the meta: no digest pass here — this open runs before any flag parses, so
+    // --digest-check cannot be in force yet, and the remote probe's sparse pack has no weight bytes to hash
+    if (!file.open(path, err, true, /*verify_digest=*/false) || !file.load_meta(err)) {
         if (quiet) return std::nullopt;
         basalt::log::error("basalt", "--model: %s", err.c_str());
         return 2;

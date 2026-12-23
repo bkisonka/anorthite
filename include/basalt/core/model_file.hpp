@@ -111,7 +111,12 @@ public:
     /// `err` is "<file>: not part 1", "<file>: missing" or "<file>: not this pack" when one is not right).
     /// A loader that reads every tensor at an offset of one file (not each section from its own part) leaves
     /// `allow_parts` false and a pack of several parts is refused; the ranges of `range()` name each section's own file.
-    bool open(const std::string& path, std::string& err, bool allow_parts = false);
+    /// `verify_digest` false skips the section digest pass: the identity pre-scan of the CLI opens before any flag
+    /// parses (so --digest-check cannot be in force yet) and reads only the meta, and a sparse pack whose weight
+    /// sections are not on disk (the remote probe's) must not be refused for bytes that are not there to hash. The
+    /// opens that hand the pack to the model verify as usual.
+    bool open(const std::string& path, std::string& err, bool allow_parts = false,
+              bool verify_digest = true);
     const std::string& path() const { return path_; }
     uint64_t file_bytes() const { return file_bytes_; }   ///< part 1's size
     uint64_t pack_bytes() const { return pack_bytes_; }   ///< every part's size together
