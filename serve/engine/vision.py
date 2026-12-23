@@ -50,9 +50,10 @@ def model_plan(engine_bin: str, path: str, value, words: list[str], mode=None, s
     cmd = [engine_bin, "--model", path, *words, "--gpu-plan"] + (["--gpu", text] if text else []) + \
         (["--gpu-mode", mode_text] if mode_text else []) + (["--gpu-share", share_text] if share_text else [])
     try:
-        # Anorthite: the model container's digest check runs inside --gpu-plan (model_file.cpp); a large pack hashes
-        # for tens of seconds, and the check must outlive that.
-        run = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600)
+        # Anorthite: the model container's digest check runs inside --gpu-plan (model_file.cpp); a large pack hashes for
+        # tens of minutes (a 132 GB pack measured 21.5 min at ~105 MB/s of the portable sha256), and the check must
+        # outlive that.
+        run = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=7200)
     except (OSError, subprocess.SubprocessError):
         raise ValueError(f"{engine_bin} could not check this model's flags") from None
     errors = [ln.split("error: ", 1)[1].strip() for ln in run.stderr.splitlines() if "error: " in ln]
