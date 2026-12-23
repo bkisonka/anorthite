@@ -2,6 +2,10 @@
 // section digest checks (model_file.cpp); no other hash lives in the engine.
 #include "basalt/platform/sha256.hpp"
 
+#if defined(__x86_64__) || defined(__i386__)
+#include <immintrin.h>
+#endif
+
 #include <cstring>
 
 namespace basalt::platform {
@@ -19,6 +23,67 @@ constexpr uint32_t K[64] = {
 
 inline uint32_t rotr(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
 
+// The block on the SHA extensions (sha256rnds2 with sha256msg1/sha256msg2 scheduling, eight rounds a group); compiled
+// only where the extension exists in the instruction set, chosen at run time — the build itself stays portable.
+#if defined(__x86_64__) || defined(__i386__)
+constexpr uint64_t k2(int i) { return ((uint64_t) K[i + 1] << 32) | K[i]; }
+constexpr uint64_t k2h(int i) { return ((uint64_t) K[i + 3] << 32) | K[i + 2]; }
+
+__attribute__((target("sha,sse4.1"))) void sha256_ni_block(uint32_t* state, const uint8_t* data) {
+    __m128i s0, s1, msg, tmp, m[4];
+    const __m128i mask = _mm_set_epi64x((long long) 0x0c0d0e0f08090a0bULL, (long long) 0x0405060700010203ULL);
+
+    tmp = _mm_loadu_si128((const __m128i*) &state[0]);
+    s1 = _mm_loadu_si128((const __m128i*) &state[4]);
+    tmp = _mm_shuffle_epi32(tmp, 0xB1);
+    s1 = _mm_shuffle_epi32(s1, 0x1B);
+    s0 = _mm_alignr_epi8(tmp, s1, 8);
+    s1 = _mm_blend_epi16(s1, tmp, 0xF0);
+    const __m128i save0 = s0, save1 = s1;
+
+    for (int g = 0; g < 16; ++g) {
+        const int p = ((g - 4) % 4 + 4) % 4;   // the group's message words: loaded ones first, then the schedule's
+        if (g < 4) m[g] = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*) (data + g * 16)), mask);
+        msg = _mm_add_epi32(m[p], _mm_set_epi64x((long long) k2h(g * 4), (long long) k2(g * 4)));
+        s1 = _mm_sha256rnds2_epu32(s1, s0, msg);
+        if (g >= 1) {
+            if (g >= 3) {   // rounds 12..63: the schedule's second half feeds the next group's words
+                tmp = _mm_alignr_epi8(m[p], m[(p + 3) % 4], 4);
+                const int t2 = (g - 3 + 4) % 4;
+                m[t2] = _mm_add_epi32(m[t2], tmp);
+                m[t2] = _mm_sha256msg2_epu32(m[t2], m[p]);
+            }
+            msg = _mm_shuffle_epi32(msg, 0x0E);
+            s0 = _mm_sha256rnds2_epu32(s0, s1, msg);
+            const int t1 = (g - 1 + 4) % 4;
+            m[t1] = _mm_sha256msg1_epu32(m[t1], m[p]);
+        } else {
+            msg = _mm_shuffle_epi32(msg, 0x0E);
+            s0 = _mm_sha256rnds2_epu32(s0, s1, msg);
+        }
+    }
+
+    s0 = _mm_add_epi32(s0, save0);
+    s1 = _mm_add_epi32(s1, save1);
+    tmp = _mm_shuffle_epi32(s0, 0x1B);
+    s1 = _mm_shuffle_epi32(s1, 0xB1);
+    s0 = _mm_blend_epi16(tmp, s1, 0xF0);
+    s1 = _mm_alignr_epi8(s1, tmp, 8);
+    _mm_storeu_si128((__m128i*) &state[0], s0);
+    _mm_storeu_si128((__m128i*) &state[4], s1);
+}
+#endif
+
+// True once: whether this machine's instruction set carries the extension.
+bool sha_ni_supported() {
+#if defined(__x86_64__) || defined(__i386__)
+    static const bool ok = __builtin_cpu_supports("sha");
+    return ok;
+#else
+    return false;
+#endif
+}
+
 }  // namespace
 
 void Sha256::reset() {
@@ -29,6 +94,12 @@ void Sha256::reset() {
 }
 
 void Sha256::block(const uint8_t* p) {
+#if defined(__x86_64__) || defined(__i386__)
+    if (sha_ni_supported()) {
+        sha256_ni_block(state_, p);
+        return;
+    }
+#endif
     uint32_t w[64];
     for (int i = 0; i < 16; ++i)
         w[i] = (uint32_t) p[i * 4] << 24 | (uint32_t) p[i * 4 + 1] << 16 | (uint32_t) p[i * 4 + 2] << 8 |

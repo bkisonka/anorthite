@@ -4,6 +4,8 @@
 
 #include "basalt/platform/sha256.hpp"
 
+#include <sys/stat.h>
+#include <fstream>
 #include "basalt/artifact/gguf_reader.hpp"
 #include "basalt/platform/file.hpp"
 #include "basalt/platform/memory.hpp"
@@ -445,6 +447,42 @@ bool ModelFile::open(const std::string& path, std::string& err, bool allow_parts
     // (SectionEntry::sha256); a pack that does not match its header is refused before any of it is used — a flipped
     // byte or bytes appended past the container must stop the start, not feed the model.
     {
+        // Anorthite: the digest pass runs once per pack version, not once per open (the gpu-plan path opens the pack
+        // three times, and every launch would otherwise hash the same 130 GB again).  A green pass writes the sidecar
+        // <pack>.verified: the single file's size and mtime (nanoseconds) and the digest of the first 64 KiB (the
+        // header's block), so an edit that kept the identity misses and the full pass runs again; a changed size or
+        // mtime misses too.  Multi-part packs verify every time.  The sidecar is advisory: worst case is an extra pass.
+        bool verified_before = false;
+        std::string id_line;
+#ifndef _WIN32
+        if (part_paths_.size() <= 1) {
+            struct stat st{};
+            if (::stat(path.c_str(), &st) == 0) {
+                const uint64_t ns = (uint64_t) st.st_mtim.tv_sec * 1000000000ull + (uint64_t) st.st_mtim.tv_nsec;
+                id_line = "size=" + std::to_string((uint64_t) st.st_size) + " mtime=" + std::to_string(ns);
+                std::ifstream sidecar(path + ".verified");
+                std::string line;
+                if (std::getline(sidecar, line) && line == "v1" && std::getline(sidecar, line) && line == id_line) {
+                    std::getline(sidecar, line);
+                    if (line.rfind("head=", 0) == 0) {
+                        std::vector<uint8_t> front(head.begin(), head.begin() + (ptrdiff_t) std::min<size_t>(head.size(), 65536));
+                        basalt::platform::Sha256 hs;
+                        hs.update(front.data(), front.size());
+                        uint8_t d[32];
+                        hs.finish(d);
+                        std::string want = "head=";
+                        char t[3];
+                        for (int k = 0; k < 32; ++k) {
+                            std::snprintf(t, sizeof t, "%02x", d[k]);
+                            want += t;
+                        }
+                        verified_before = line == want;
+                    }
+                }
+            }
+        }
+#endif
+        if (!verified_before) {
         std::atomic<uint32_t> next{0};
         std::atomic<bool> failed{false};
         std::string fail_what;
@@ -515,6 +553,31 @@ bool ModelFile::open(const std::string& path, std::string& err, bool allow_parts
         if (failed.load(std::memory_order_relaxed)) {
             err = std::move(fail_what);
             return false;
+        }
+#ifndef _WIN32
+        if (!id_line.empty()) {
+            std::vector<uint8_t> front(head.begin(), head.begin() + (ptrdiff_t) std::min<size_t>(head.size(), 65536));
+            basalt::platform::Sha256 hs;
+            hs.update(front.data(), front.size());
+            uint8_t d[32];
+            hs.finish(d);
+            std::string head_hex;
+            char t[3];
+            for (int k = 0; k < 32; ++k) {
+                std::snprintf(t, sizeof t, "%02x", d[k]);
+                head_hex += t;
+            }
+            const std::string sidecar_path = path + ".verified";
+            const std::string tmp = sidecar_path + ".tmp";
+            if (FILE* f = std::fopen(tmp.c_str(), "w")) {
+                std::fputs("v1\n", f);
+                std::fputs((id_line + "\n").c_str(), f);
+                std::fputs(("head=" + head_hex + "\n").c_str(), f);
+                std::fclose(f);
+                std::rename(tmp.c_str(), sidecar_path.c_str());
+            }
+        }
+#endif
         }
     }
     return true;
