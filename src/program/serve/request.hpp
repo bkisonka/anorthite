@@ -144,6 +144,10 @@ protected:
     const char* finish{};
     std::string kv_stop{};   // the next window could not be backed: the request ends on this error
     int64_t produced_n{};
+    /// The reply text's incomplete UTF-8 tail (RT deltas): a piece may split a
+    /// sequence across windows, so only complete sequences go out and the rest
+    /// waits for the next window's bytes.
+    std::string reply_pending{};
     int64_t draft_offered{};
     int64_t draft_accepted{};
     int64_t windows{};   ///< the decode windows this run took, for DONE (the server's tokens per window)

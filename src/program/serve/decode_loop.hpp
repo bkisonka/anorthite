@@ -7,6 +7,7 @@
 #include "request.hpp"
 #include "err_line.hpp"
 #include "logprobs.hpp"
+#include "basalt/program/utf8_tail.hpp"
 #include "reply_rows.hpp"
 #include "window_guards.hpp"
 #include "basalt/core/trace.hpp"
@@ -245,11 +246,24 @@ Flow Request::decode_loop(B& b) {
             for (int i = e0; i <= emit_a && produced_n < max_new && !eos; ++i) {
                 if (req_logprobs >= 0 && ppl == nullptr) std::printf("P%s\n", lp_fields[(size_t) i].c_str());
                 std::printf("T %d\n", (int) outv[(size_t) i]);
+                if (runtime_.text_tokenizer_note.empty()) {   // RT: the reply text's delta (our additive verb; the python layer
+                    std::string piece;               // puts unknown lines into the reply queue and ignores them)
+                    if (runtime_.text_tokenizer.decode_token((int) outv[(size_t) i], piece))
+                        reply_pending += piece;
+                }
                 basalt::core::progress_beat();
                 ++produced_n;
                 b.on_token(outv[(size_t) i]);
                 eos = ppl == nullptr &&
                       std::find(eos_ids.begin(), eos_ids.end(), (int64_t) outv[(size_t) i]) != eos_ids.end();
+            }
+            if (runtime_.text_tokenizer_note.empty() && !reply_pending.empty()) {
+                const size_t take = complete_utf8_prefix(reply_pending);
+                if (take) {
+                    std::printf("RT %zu\n", take);
+                    std::fwrite(reply_pending.data(), 1, take, stdout);
+                    reply_pending.erase(0, take);
+                }
             }
             std::fflush(stdout);
             emitted = Clock::now();

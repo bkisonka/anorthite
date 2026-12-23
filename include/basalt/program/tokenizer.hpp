@@ -58,6 +58,11 @@ public:
 
     /// The raw bytes one token stands for (empty for an id without a token).
     const std::string& token_bytes(int32_t id) const { return raw_[(size_t) id]; }
+    /// The piece's text bytes for the reply's text deltas: raw_[id] with
+    /// SentencePiece's U+2581 spelled back as a space (the normalizer's own
+    /// reversal). Special tokens carry their literal. False for an id outside
+    /// the vocabulary.
+    bool decode_token(int32_t id, std::string& out) const;
     /// Whether `id` is a special/control token (token_type 3 or 4).
     bool is_special(int32_t id) const { return id >= 0 && (size_t) id < special_.size() && special_[(size_t) id] != 0; }
 
