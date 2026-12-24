@@ -42,7 +42,8 @@ void ref_q8_double(const std::vector<float>& x, int64_t ntok, int64_t cols, cons
     }
 }
 
-void test_case(std::mt19937& rng, int64_t ntok, int64_t rows, int64_t cols, bool add, int64_t ld_pad = 0) {
+void test_case(std::mt19937& rng, int64_t ntok, int64_t rows, int64_t cols, bool add, int64_t ld_pad = 0,
+               bool replay_only = false) {
     std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
     std::vector<float> x((size_t) (ntok * cols));
     std::vector<float> wf((size_t) (rows * cols));
