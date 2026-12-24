@@ -222,11 +222,12 @@ Flow Request::parse() {
                 ids.assign(it->second.begin(), it->second.end());
                 reply_open_think = runtime_.gent_think.count(it->first) != 0 && runtime_.gent_think[it->first];
                 runtime_.gent_ids.erase(runtime_.gent_ids.begin(), std::next(it));
+                // basalt fork (F3 fix): std::next on the map's end()/begin()
+                // of an empty gent_think is past-the-end arithmetic (UB - a
+                // garbage iterator, erase on it corrupts the tree); upper_bound
+                // is total: entries <= seq go, an empty map erases nothing
                 runtime_.gent_think.erase(runtime_.gent_think.begin(),
-                                          std::next(runtime_.gent_think.find(it->first) ==
-                                                            runtime_.gent_think.end()
-                                                        ? runtime_.gent_think.begin()
-                                                        : std::next(runtime_.gent_think.find(it->first))));
+                                          runtime_.gent_think.upper_bound(it->first));
                 ids_ok = from_text = true;
             } else {
                 pe = "the tokenized prompt is gone";
