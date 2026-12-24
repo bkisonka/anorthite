@@ -357,7 +357,11 @@ set_tests_properties(admission_floor_test PROPERTIES TIMEOUT 60)
 add_executable(render_golden_test tests/program/render_golden_test.cpp)
 target_include_directories(render_golden_test PRIVATE vendor/minja/include vendor/minja include)
 target_link_libraries(render_golden_test PRIVATE warnings)
-basalt_cpu_test(NAME render_golden_test COMMAND render_golden_test)
+# the golden harness renders a template over the fixture; the default template and the tool-call fixture make the
+# entry self-contained (the byte-for-byte acceptance against the python oracle runs over the full corpus beside it)
+basalt_cpu_test(NAME render_golden_test COMMAND render_golden_test
+                ${CMAKE_CURRENT_SOURCE_DIR}/serve/chat_template.jinja
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/program/render_golden_fixture.json)
 set_tests_properties(render_golden_test PROPERTIES TIMEOUT 60)
 
 add_executable(reply_text_test tests/program/reply_text_test.cpp)

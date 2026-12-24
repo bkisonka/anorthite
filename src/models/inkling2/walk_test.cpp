@@ -2,6 +2,7 @@
 // a buffer of its own. Both are run over symbols (each visit's output a distinct value); every input, block and bank entry
 // a step reads must hold the value that forward reads there.
 #include "basalt/core/model_format.hpp"
+#include "basalt/core/model_file.hpp"
 #include "models/inkling2/pack.hpp"
 #include "models/inkling2/walk.hpp"
 #include "basalt/platform/clock.hpp"
@@ -279,6 +280,9 @@ void check_pack_validation() {
 }  // namespace
 
 int main() {
+    // The synthetic packs carry no section digests; the fork's digest pass refuses them (see model_file.cpp).
+    basalt::core::set_digest_check("skip");
+
     for (int cut = 1; cut < 24; ++cut) check_split(cut);
     {
         Geometry g;

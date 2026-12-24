@@ -1,5 +1,6 @@
 // src/models/ernie55/pack_test.cpp - unit test for ERNIE-5.5 context policy, cache layout, BF16 check, and pack/meta validation (CPU-only).
 #include "basalt/core/model_format.hpp"
+#include "basalt/core/model_file.hpp"
 #include "basalt/ggml/ggml.h"
 #include "basalt/kernels/cpu/native_expert.hpp"
 #include "basalt/models/ernie55/cache_layout.hpp"
@@ -173,6 +174,10 @@ std::string build_meta_json(const std::map<std::string, std::string>& kv) {
 
 int main(int argc, char** argv) {
     using namespace basalt::models::ernie55;
+
+    // The synthetic packs these checks write carry no section digests; the fork's load-time digest pass refuses them
+    // (model_file.cpp). The checks are about geometry, layout and policy parsing, not container integrity.
+    basalt::core::set_digest_check("skip");
 
     // 1. Shared cache layout constants & context policy
     expect(layout::kHcaFp8RowBytes == 608, "FP8 HCA row stride is 608 B");

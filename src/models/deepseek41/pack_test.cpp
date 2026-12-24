@@ -4,7 +4,7 @@
 #include "models/deepseek41/pack.hpp"
 
 #include "basalt/core/model_format.hpp"
-#include "basalt/platform/file.hpp"
+#include "basalt/core/model_file.hpp"
 #include "models/deepseek41/engram_rows.hpp"
 
 #include <cstdint>
@@ -151,6 +151,9 @@ void expect_reject(const Spec& sp, const char* label, const std::string& needle)
 }  // namespace
 
 int main() {
+    // The synthetic packs carry no section digests; the fork's digest pass refuses them (see model_file.cpp).
+    basalt::core::set_digest_check("skip");
+
     // 1. Valid packs across all seven supported Engram row types.
     struct RowTypeCase {
         int type;

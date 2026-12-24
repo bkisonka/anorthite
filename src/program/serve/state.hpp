@@ -429,7 +429,7 @@ public:
     bool chat_template_loaded = false;
     std::string chat_template_cache{};
     /// The pack's chat template text (throws on a read failure; the default
-    /// stands in when the pack carries no template - the qwen4exp packs do not).
+    /// stands in when the pack carries no template of its own - some packs do not).
     const std::string& chat_template_src() {
         std::lock_guard<std::mutex> lock(chat_template_mu);
         if (!chat_template_loaded) {
