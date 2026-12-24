@@ -35,6 +35,16 @@ namespace {
 
 using Type = JsonValue::Type;
 
+std::string literal(const std::string& s) { return gbnf_format_literal(s); }
+
+std::string join(const std::vector<std::string>& v, const std::string& sep) {
+    std::string o;
+    for (size_t i = 0; i < v.size(); ++i) o += (i ? sep : "") + v[i];
+    return o;
+}
+
+bool read_json(const std::string& text, JsonValue& v, std::string& err) { return JsonReader::parse(text, v, err); }
+
 // Follows local $ref links ("#/a/b") to the schema they name; null if one does not resolve.
 const JsonValue* deref(const JsonValue* root, const JsonValue* s) {
     for (int guard = 0; s && s->is(Type::Object) && guard < 32; ++guard) {
@@ -68,6 +78,12 @@ const JsonValue* deref(const JsonValue* root, const JsonValue* s) {
         if (const JsonValue* r = s->get("$ref"); r && r->is(Type::String)) return nullptr;
     }
     return s;
+}
+
+bool is_text_type(const JsonValue& t) {
+    if (t.is(Type::String)) return t.s == "string";
+    return t.is(Type::Array) && std::any_of(t.items.begin(), t.items.end(),
+                                            [](const JsonValue& v) { return v.is(Type::String) && v.s == "string"; });
 }
 
 // One branch of an anyOf/oneOf/allOf: a plain string (type "string" or a list of string and null, no enum/const/
