@@ -221,6 +221,15 @@ Flow Request::parse() {
             if (it != runtime_.gent_ids.end()) {
                 ids.assign(it->second.begin(), it->second.end());
                 reply_open_think = runtime_.gent_think.count(it->first) != 0 && runtime_.gent_think[it->first];
+                // T2: the request's tools build the reply parser (the flavor decides; without tools the F3
+                // split stays)
+                {
+                    std::string tools_json;
+                    if (const auto tt = runtime_.gent_tools.find(it->first); tt != runtime_.gent_tools.end())
+                        tools_json = tt->second;
+                    if (!tools_json.empty() && runtime_.reply_flavor() != tcall::ToolFlavor::None)
+                        reply_tools = tcall::make_reply_parser(runtime_.reply_flavor(), reply_open_think, tools_json);
+                }
                 runtime_.gent_ids.erase(runtime_.gent_ids.begin(), std::next(it));
                 // basalt fork (F3 fix): std::next on the map's end()/begin()
                 // of an empty gent_think is past-the-end arithmetic (UB - a

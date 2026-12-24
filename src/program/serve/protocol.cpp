@@ -410,7 +410,8 @@ int Runtime::init_protocol() {
         // tokenize a rendered prompt and hand the main loop `GEN @seq` (the
         // GENT tail; the MSG verb renders first and lands here)
         auto gent_push = [&](const std::string& text, bool sp, const std::string& head,
-                             std::string& line_out, bool open_think = false) -> bool {
+                             std::string& line_out, bool open_think = false,
+                             std::string tools_json = {}) -> bool {
             std::vector<int32_t> tids;
             std::string terr;
             if (!text_tokenizer.encode(text, sp, {}, {}, tids, terr)) { line_out = "ERR tokenizer: " + terr; return true; }
@@ -419,10 +420,12 @@ int Runtime::init_protocol() {
             const uint64_t seq = ++gent_seq;
             gent_ids[seq] = std::move(tids);
             gent_think[seq] = open_think;   // basalt fork (F3): rides the PT line as ` think=1`
+            gent_tools[seq] = std::move(tools_json);   // basalt fork (T2): the reply parser's tools, per seq
             constexpr size_t kGentIdsMax = 256;
             while (gent_ids.size() > kGentIdsMax) {
                 gent_ids.erase(gent_ids.begin());
                 gent_think.erase(gent_think.begin());
+                gent_tools.erase(gent_tools.begin());
             }
             line_out = head + " @" + std::to_string(seq);
             return true;
@@ -542,7 +545,11 @@ int Runtime::init_protocol() {
                 };
                 const bool open_think = tail_strip(trimmed).size() >= 7 &&
                                         tail_strip(trimmed).compare(tail_strip(trimmed).size() - 7, 7, "<think>") == 0;
-                return gent_push(rendered, /*sp=*/true, head, line_out, open_think);
+                // T2: the request's tools ride to the reply parser (the flavor decides whether it runs)
+                std::string tools_json;
+                if (body.contains("tools") && body["tools"].is_array() && !body["tools"].empty())
+                    tools_json = body["tools"].dump();
+                return gent_push(rendered, /*sp=*/true, head, line_out, open_think, std::move(tools_json));
             } catch (const std::exception& e) {
                 line_out = std::string("ERR msg render: ") + e.what();
                 return true;

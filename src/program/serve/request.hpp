@@ -2,6 +2,7 @@
 #pragma once
 
 #include "prefix_anchor.hpp"
+#include "reply_tools.hpp"
 #include "state.hpp"
 
 #include <span>
@@ -148,6 +149,9 @@ protected:
     /// sequence across windows, so only complete sequences go out and the rest
     /// waits for the next window's bytes.
     std::string reply_pending{};
+    /// T2: the reply parser when the MSG request offered tools - its events drive the RTT/RT/TCS/TCA/TCD
+    /// frames; constructed at the request's parse from the flavor and the request's tools.
+    std::unique_ptr<tcall::ReplyParser> reply_tools{};
     bool reply_open_think = false;
     bool reply_think_closed = false;   // the reply's `</think>` has been decoded - everything after rides plain RT   // basalt fork (F3): the prompt's template opened `<think>` (PT ` think=1`)
     int64_t draft_offered{};

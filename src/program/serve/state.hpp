@@ -10,6 +10,7 @@
 #include "first_token_timing.hpp"
 #include "idle_expiry.hpp"
 #include "park_route.hpp"
+#include "reply_tools.hpp"
 #include "stay_awake_sync.hpp"
 #include "basalt/core/checkpoint_transfer.hpp"
 #include "basalt/core/conversation_cache.hpp"
@@ -136,6 +137,27 @@ class Runtime {
 public:
     Runtime(basalt::program::CommonOptions& options, basalt::core::ModelFile& file, std::string& error, const int64_t& vocab,
             std::optional<basalt::program::grammar::PackVocab>& vocab_tables);
+    /// The reply parser's flavor, from the pack's meta (T2): the chat protocol's name, else the
+    /// pre-tokenizer's, else the architecture. Resolved once; the meta may still be unread at construction.
+    tcall::ToolFlavor reply_flavor() {
+        if (!reply_flavor_set) {
+            reply_flavor_set = true;
+            std::string merr;
+            std::string proto, pre, arch;
+            if (model_file.load_meta(merr)) {
+                if (const basalt::core::Json* kv = model_file.meta().get("gguf_kv")) {
+                    if (const basalt::core::Json* v = kv->get("tokenizer.chat_protocol"); v && v->is_string())
+                        proto = v->s;
+                    if (const basalt::core::Json* v = kv->get("tokenizer.ggml.pre"); v && v->is_string()) pre = v->s;
+                    if (const basalt::core::Json* v = kv->get("general.architecture"); v && v->is_string()) arch = v->s;
+                }
+            }
+            reply_flavor_ = tcall::resolve_tool_flavor(proto, pre, arch);
+        }
+        return reply_flavor_;
+    }
+    bool reply_flavor_set = false;
+    tcall::ToolFlavor reply_flavor_ = tcall::ToolFlavor::None;
     // the stdin reader thread and split-pipeline worker use this object's state: they end before the object does
     virtual ~Runtime();
     int execute();
@@ -456,6 +478,7 @@ public:
     std::mutex gent_mu{};
     std::map<uint64_t, std::vector<int32_t>> gent_ids{};   // tokenized prompts waiting for their request line, by sequence
     std::map<uint64_t, bool> gent_think{};   // basalt fork (F3): the MSG render opened `<think>` - the PT line carries ` think=1`
+    std::map<uint64_t, std::string> gent_tools{};   // basalt fork (T2): the MSG body's tools array, per seq - the reply parser rides it
     uint64_t gent_seq{};
     // ---- the slots: a prompt the server sends once (`PROMPT`: text the engine tokenizes, `PROMPTI`: ids) and then names by
     // handle (`#<handle>[+<id>,...]` where a GEN line has its ids), so a request that runs in several engine runs or

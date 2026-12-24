@@ -11,7 +11,7 @@
 // and the quote-mention window) work in codepoints via utf8_tail_bytes below.
 #pragma once
 
-#include "schema_tool_params.hpp"
+#include "../grammar/schema_tool_params.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -28,7 +28,7 @@
 #include <utility>
 #include <vector>
 
-#include "json_value.hpp"
+#include "../grammar/json_value.hpp"
 
 namespace basalt::program::serve {
 namespace tcall {

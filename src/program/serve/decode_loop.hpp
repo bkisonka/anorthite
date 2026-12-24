@@ -250,9 +250,22 @@ Flow Request::decode_loop(B& b) {
                       std::find(eos_ids.begin(), eos_ids.end(), (int64_t) outv[(size_t) i]) != eos_ids.end();
                 if (runtime_.text_tokenizer_note.empty()) {   // RT: the reply text's delta (our additive verb; the python layer
                     if (!eos) {                               // puts unknown lines into the reply queue and ignores them);
-                        std::string piece;                    // the EOS pick ends the reply - its literal stays out of the text
-                        if (runtime_.text_tokenizer.decode_token((int) outv[(size_t) i], piece))
-                            reply_pending += piece;
+                        if (reply_tools) {                    // the EOS pick ends the reply - its literal stays out of the text
+                            // T2: the parser filters the reply - RTT/RT carry its reasoning/content, calls ride
+                            // TCS/TCA/TCD; the by-id flavors feed a marked control token as its mark (the same
+                            // characters as text stay text)
+                            std::string piece;
+                            const bool decoded = runtime_.text_tokenizer.decode_token((int) outv[(size_t) i], piece);
+                            const std::string lit = runtime_.text_tokenizer.token_bytes((int) outv[(size_t) i]);
+                            for (const tcall::Event& ev : reply_tools->feed_token(
+                                     runtime_.text_tokenizer.is_special((int) outv[(size_t) i]), lit,
+                                     decoded ? std::string_view(piece) : std::string_view()))
+                                tcall::print_reply_event(ev);
+                        } else {
+                            std::string piece;
+                            if (runtime_.text_tokenizer.decode_token((int) outv[(size_t) i], piece))
+                                reply_pending += piece;
+                        }
                     }
                 }
                 basalt::core::progress_beat();

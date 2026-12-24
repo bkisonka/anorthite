@@ -155,6 +155,10 @@ Flow Request::complete() {
         basalt::log::error("basalt", "%s", ram_msg.c_str());
         std::printf("ERR %s\n", ram_msg.c_str());
     }
+    if (reply_tools) {   // T2: the parser flushes what it holds - a call cut by the cap is dropped, not text
+        const bool capped = finish != nullptr && std::string_view(finish) == "length";
+        for (const tcall::Event& ev : reply_tools->finish(capped)) tcall::print_reply_event(ev);
+    }
     runtime_.stats_tick(true);   // the request's last counts, ahead of its end
     for (const std::string& l : runtime_.gaps.take_lines()) basalt::log::raw_text(l);   // the last gap warning lines first
     // a request that yields or goes on in a batch slot: its slot prints the summary when the slot ends
