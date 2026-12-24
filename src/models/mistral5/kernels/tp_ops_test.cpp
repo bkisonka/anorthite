@@ -9,6 +9,7 @@
 // kernels (tp_ops_test_wire.inc); `--bench-ar` adds their latency, `--soak N` replays the step chain N times.
 // Also on one card: relu2_q8_1 without y, the up projection's fused ReLU^2 q8_1 epilogue and the router fused with the
 // latent projection (tp_ops_test_d3.inc), stream_step's BF16 reads, the BF16 3072 x 512 router (logits and top-k).
+#include "basalt/core/cuda_cc.hpp"
 #include "basalt/kernels/bf16_gemv.hpp"
 #include "basalt/kernels/expert_plan.hpp"
 #include "basalt/kernels/mx_screen.hpp"
@@ -671,6 +672,15 @@ int main(int argc, char** argv) {
     if (cudaGetDeviceCount(&n_dev) != cudaSuccess || n_dev < 2) {
         std::printf("mistral5_tp_ops_test: SKIP (needs 2 CUDA devices, have %d)\n", n_dev);
         return 77;
+    }
+    for (int d = 0; d < 2; ++d) {   // the tensor-parallel kernels exist at the build's Blackwell "a" arch alone
+        cudaDeviceProp dp{};
+        if (cudaGetDeviceProperties(&dp, d) == cudaSuccess &&
+            !basalt::core::cuda_cc_is_ours(dp.major, dp.minor)) {
+            std::printf("mistral5_tp_ops_test: SKIP (the TP kernels are %s only; device %d is sm_%d%d)\n",
+                        basalt::core::cuda_cc_name().c_str(), d, dp.major, dp.minor);
+            return 77;
+        }
     }
     int c01 = 0, c10 = 0;
     CK(cudaDeviceCanAccessPeer(&c01, 0, 1));

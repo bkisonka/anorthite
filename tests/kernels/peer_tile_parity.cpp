@@ -150,6 +150,16 @@ int main() {
         std::printf("no CUDA device: skipped\n");
         return 77;
     }
+    // device 1 == device 0 is a bitwise statement for two cards of the same compute capability: a mixed pair (an 8.6
+    // tier card beside a Blackwell one) compiles its own kernels and rounds differently
+    bool same_cc = true;
+    if (ndev > 1) {
+        int m0 = 0, n0 = 0, m1 = 0, n1 = 0;
+        cudaDeviceGetAttribute(&m0, cudaDevAttrComputeCapabilityMajor, 0); cudaDeviceGetAttribute(&n0, cudaDevAttrComputeCapabilityMinor, 0);
+        cudaDeviceGetAttribute(&m1, cudaDevAttrComputeCapabilityMajor, 1); cudaDeviceGetAttribute(&n1, cudaDevAttrComputeCapabilityMinor, 1);
+        same_cc = m0 == m1 && n0 == n1;
+        if (!same_cc) std::printf("device 1 is sm_%d%d beside sm_%d%d: the cross-device bitwise comparison is skipped\n", m1, n1, m0, n0);
+    }
     struct Shape { int type, n_embd, n_ff; const char* name; };
     const Shape shapes[] = {{40, 2048, 512, "NVFP4 2048 x 512"}, {46, 2048, 512, "MXFP8 2048 x 512"},
                             {40, 2304, 1152, "NVFP4 2304 x 1152"}, {46, 2304, 1152, "MXFP8 2304 x 1152"}};
@@ -162,7 +172,7 @@ int main() {
             const auto ym = run(c, 0, kMain);
             check("layout launches == the main card's tile calls (bitwise)", !std::memcmp(y0.data(), ym.data(), y0.size() * 4));
         }
-        if (ndev > 1) {
+        if (ndev > 1 && same_cc) {
             const auto y1 = run(c, 1, kLayout);
             check("device 1 == device 0 (bitwise)", !std::memcmp(y0.data(), y1.data(), y0.size() * 4));
         }

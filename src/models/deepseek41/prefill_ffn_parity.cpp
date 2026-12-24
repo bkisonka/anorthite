@@ -215,6 +215,18 @@ void test_stq_peer_prefill(dstest::Verdict& v) {
         std::printf("stq peer prefill: skipped, no second card\n");
         return;
     }
+    {   // the reference runs the same sequences on the main card: only a like pair rounds identically (a mixed pair's
+        // cuBLAS FP16 GEMMs differ by ~1e-4 relative, past the absolute 1e-4 check here at outputs of ~2e4)
+        int m0 = 0, n0 = 0, m1 = 0, n1 = 0;
+        cudaDeviceGetAttribute(&m0, cudaDevAttrComputeCapabilityMajor, 0);
+        cudaDeviceGetAttribute(&n0, cudaDevAttrComputeCapabilityMinor, 0);
+        cudaDeviceGetAttribute(&m1, cudaDevAttrComputeCapabilityMajor, 1);
+        cudaDeviceGetAttribute(&n1, cudaDevAttrComputeCapabilityMinor, 1);
+        if (m0 != m1 || n0 != n1) {
+            std::printf("stq peer prefill: skipped, sm_%d%d and sm_%d%d round differently\n", m0, n0, m1, n1);
+            return;
+        }
+    }
     constexpr int T2 = 96;
     constexpr float kLimit2 = 10.0f;
     // six experts mixing PAIR1 rates 24/28/36: small fused rows (8, 24, 16) and large GEMM rows (64, 128, 32),

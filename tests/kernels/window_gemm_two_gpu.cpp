@@ -141,6 +141,18 @@ int main() {
         std::printf("two GPUs needed; skipped\n");
         return 77;
     }
+    {
+        int m[2] = {}, mi[2] = {};
+        for (int d = 0; d < 2; ++d) {
+            cudaDeviceGetAttribute(&m[d], cudaDevAttrComputeCapabilityMajor, d);
+            cudaDeviceGetAttribute(&mi[d], cudaDevAttrComputeCapabilityMinor, d);
+        }
+        if (m[0] != m[1] || mi[0] != mi[1]) {
+            std::printf("the two cards are sm_%d%d and sm_%d%d: the bitwise comparison is for like cards; skipped\n", m[0], mi[0],
+                        m[1], mi[1]);
+            return 77;
+        }
+    }
     int sms[2] = {};
     for (int d = 0; d < 2; ++d) cudaDeviceGetAttribute(&sms[d], cudaDevAttrMultiProcessorCount, d);
     std::printf("CUDA0 %d SMs, CUDA1 %d SMs\n", sms[0], sms[1]);

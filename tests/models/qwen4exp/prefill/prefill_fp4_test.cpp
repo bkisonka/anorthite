@@ -900,6 +900,13 @@ int main(int argc, char** argv) {
         cudaStreamDestroy(s);
         // the GEMM launch's shared-memory opt-in is per device: every other device must run it too
         for (int d = 1; d < ndev && rc == 0; ++d) {
+            {   // the FP4 kernels are built for the Blackwell "a" arch alone, like device 0's gate above
+                int m = 0;
+                if (cudaDeviceGetAttribute(&m, cudaDevAttrComputeCapabilityMajor, d) == cudaSuccess && m < 12) {
+                    std::printf("device %d: no FP4 tensor cores (compute capability %d.x): skipped\n", d, m);
+                    continue;
+                }
+            }
             ck(cudaSetDevice(d), "set device");
             std::printf("device %d\n", d);
             cudaStream_t s2;

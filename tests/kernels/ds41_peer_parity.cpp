@@ -461,6 +461,19 @@ void one_pair(int gu, int d, bool bench, const float* h_x, float* h_rows, cudaSt
 }
 
 void stq_v8_mixed(const float* h_x, float* h_rows, cudaStream_t s) {
+    {   // the v8 pair-rows kernel runs tensor cores: two cards of different compute capability round differently,
+        // and every check here compares the second card's rows with the main card's bitwise
+        int m0 = 0, n0 = 0, m1 = 0, n1 = 0;
+        cudaDeviceGetAttribute(&m0, cudaDevAttrComputeCapabilityMajor, 0);
+        cudaDeviceGetAttribute(&n0, cudaDevAttrComputeCapabilityMinor, 0);
+        cudaDeviceGetAttribute(&m1, cudaDevAttrComputeCapabilityMajor, 1);
+        cudaDeviceGetAttribute(&n1, cudaDevAttrComputeCapabilityMinor, 1);
+        if (m0 != m1 || n0 != n1) {
+            std::printf("STQ v8 second card vs main card: skipped (sm_%d%d beside sm_%d%d rounds differently)\n", m0, n0, m1, n1);
+            return;
+        }
+    }
+
     namespace kc = basalt::kernels::cpu;
     constexpr int kP15 = kc::kStqPairTypeBase + 0;    // n=24 (1.50 bpw)
     constexpr int kP175 = kc::kStqPairTypeBase + 2;   // n=28 (1.75 bpw)
