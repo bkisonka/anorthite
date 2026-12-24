@@ -246,22 +246,47 @@ Flow Request::decode_loop(B& b) {
             for (int i = e0; i <= emit_a && produced_n < max_new && !eos; ++i) {
                 if (req_logprobs >= 0 && ppl == nullptr) std::printf("P%s\n", lp_fields[(size_t) i].c_str());
                 std::printf("T %d\n", (int) outv[(size_t) i]);
+                eos = ppl == nullptr &&
+                      std::find(eos_ids.begin(), eos_ids.end(), (int64_t) outv[(size_t) i]) != eos_ids.end();
                 if (runtime_.text_tokenizer_note.empty()) {   // RT: the reply text's delta (our additive verb; the python layer
-                    std::string piece;               // puts unknown lines into the reply queue and ignores them)
-                    if (runtime_.text_tokenizer.decode_token((int) outv[(size_t) i], piece))
-                        reply_pending += piece;
+                    if (!eos) {                               // puts unknown lines into the reply queue and ignores them);
+                        std::string piece;                    // the EOS pick ends the reply - its literal stays out of the text
+                        if (runtime_.text_tokenizer.decode_token((int) outv[(size_t) i], piece))
+                            reply_pending += piece;
+                    }
                 }
                 basalt::core::progress_beat();
                 ++produced_n;
                 b.on_token(outv[(size_t) i]);
-                eos = ppl == nullptr &&
-                      std::find(eos_ids.begin(), eos_ids.end(), (int64_t) outv[(size_t) i]) != eos_ids.end();
             }
             if (runtime_.text_tokenizer_note.empty() && !reply_pending.empty()) {
                 const size_t take = complete_utf8_prefix(reply_pending);
                 if (take) {
-                    std::printf("RT %zu\n", take);
-                    std::fwrite(reply_pending.data(), 1, take, stdout);
+                    const std::string chunk_text = reply_pending.substr(0, take);
+                    if (reply_open_think && !reply_think_closed) {
+                        // F3: the prompt opened `<think>` - the reasoning rides
+                        // RTT until the reply's own `</think>` closes the block;
+                        // a chunk may straddle the close: split it in two frames
+                        const auto close = chunk_text.find("</think>");
+                        if (close == std::string::npos) {
+                            std::printf("RTT %zu\n", take);
+                            std::fwrite(chunk_text.data(), 1, take, stdout);
+                        } else {
+                            if (close) {
+                                std::printf("RTT %zu\n", close);
+                                std::fwrite(chunk_text.data(), 1, close, stdout);
+                            }
+                            const size_t rest = take - close - 8;
+                            if (rest) {
+                                std::printf("RT %zu\n", rest);
+                                std::fwrite(chunk_text.data() + close + 8, 1, rest, stdout);
+                            }
+                            reply_think_closed = true;
+                        }
+                    } else {
+                        std::printf("RT %zu\n", take);
+                        std::fwrite(reply_pending.data(), 1, take, stdout);
+                    }
                     reply_pending.erase(0, take);
                 }
             }

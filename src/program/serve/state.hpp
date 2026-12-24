@@ -455,6 +455,7 @@ public:
                           size_t generated, int rows, int64_t pos, int64_t room, int32_t* out) const;
     std::mutex gent_mu{};
     std::map<uint64_t, std::vector<int32_t>> gent_ids{};   // tokenized prompts waiting for their request line, by sequence
+    std::map<uint64_t, bool> gent_think{};   // basalt fork (F3): the MSG render opened `<think>` - the PT line carries ` think=1`
     uint64_t gent_seq{};
     // ---- the slots: a prompt the server sends once (`PROMPT`: text the engine tokenizes, `PROMPTI`: ids) and then names by
     // handle (`#<handle>[+<id>,...]` where a GEN line has its ids), so a request that runs in several engine runs or

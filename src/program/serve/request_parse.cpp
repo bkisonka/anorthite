@@ -220,7 +220,13 @@ Flow Request::parse() {
             const auto it = runtime_.gent_ids.find(std::strtoull(endp + 1, nullptr, 10));
             if (it != runtime_.gent_ids.end()) {
                 ids.assign(it->second.begin(), it->second.end());
+                reply_open_think = runtime_.gent_think.count(it->first) != 0 && runtime_.gent_think[it->first];
                 runtime_.gent_ids.erase(runtime_.gent_ids.begin(), std::next(it));
+                runtime_.gent_think.erase(runtime_.gent_think.begin(),
+                                          std::next(runtime_.gent_think.find(it->first) ==
+                                                            runtime_.gent_think.end()
+                                                        ? runtime_.gent_think.begin()
+                                                        : std::next(runtime_.gent_think.find(it->first))));
                 ids_ok = from_text = true;
             } else {
                 pe = "the tokenized prompt is gone";

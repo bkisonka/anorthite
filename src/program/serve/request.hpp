@@ -148,6 +148,8 @@ protected:
     /// sequence across windows, so only complete sequences go out and the rest
     /// waits for the next window's bytes.
     std::string reply_pending{};
+    bool reply_open_think = false;
+    bool reply_think_closed = false;   // the reply's `</think>` has been decoded - everything after rides plain RT   // basalt fork (F3): the prompt's template opened `<think>` (PT ` think=1`)
     int64_t draft_offered{};
     int64_t draft_accepted{};
     int64_t windows{};   ///< the decode windows this run took, for DONE (the server's tokens per window)

@@ -61,7 +61,7 @@ Flow Request::prepare_prompt() {
         runtime_.admit_slot = -1;
         return Flow::next;
     }
-    if (from_text) { std::printf("PT %lld %lld\n", (long long) n, want); std::fflush(stdout); }
+    if (from_text) { std::printf("PT %lld %lld%s\n", (long long) n, want, reply_open_think ? " think=1" : ""); std::fflush(stdout); }
     bad = false;
     for (int64_t t : ids) bad = bad || t < 0 || t >= runtime_.n_vocab;
     if (bad) { std::printf("ERR a token id is outside the vocabulary\n"); return Flow::next; }
