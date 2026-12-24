@@ -364,6 +364,16 @@ basalt_cpu_test(NAME render_golden_test COMMAND render_golden_test
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/program/render_golden_fixture.json)
 set_tests_properties(render_golden_test PROPERTIES TIMEOUT 60)
 
+# the F4 golden harness's C++ side: every case of the tool-events corpus feeds the ported parser the same
+# deltas the python oracle saw - the events compare bit for bit (order, kind, text, call id/name/arguments);
+# the fixture is regenerated from the oracle by tools/tool_events_golden.py
+add_executable(tool_events_test tests/program/tool_events_test.cpp)
+target_include_directories(tool_events_test PRIVATE src src/program src/program/grammar include vendor/minja/include vendor/minja)
+target_link_libraries(tool_events_test PRIVATE warnings grammar)
+basalt_cpu_test(NAME tool_events_test COMMAND tool_events_test
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/program/tool_events_fixture.json)
+set_tests_properties(tool_events_test PROPERTIES TIMEOUT 300)
+
 add_executable(reply_text_test tests/program/reply_text_test.cpp)
 target_include_directories(reply_text_test PRIVATE include)
 target_link_libraries(reply_text_test PRIVATE warnings)
