@@ -425,7 +425,9 @@ __global__ void __launch_bounds__(32 * RG) gdn_commit_lazy_kernel(GdnCommitLayer
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 900
                 for (uint64_t q = 0; q < (take & ~15ull); q += 128) asm volatile("prefetch.global.L2 [%0];" ::"l"(src + q));
 #else
+                #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 900   // the L2 prefetch: sm_90 and up (an optimization, not a correctness path)
                 asm volatile("cp.async.bulk.prefetch.L2.global [%0], %1;" ::"l"(src), "r"((unsigned) (take & ~15ull)) : "memory");
+                #endif
 #endif
                 last = src + (take & ~15ull) - 16;
             }

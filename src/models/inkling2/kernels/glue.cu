@@ -235,7 +235,9 @@ __device__ __forceinline__ void kv_read_ahead(const MixNorm& a) {
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 900   // no bulk prefetch below 9.0: a line at a time
             for (int q = 0; q < w * 4; q += 128) asm volatile("prefetch.global.L2 [%0];" ::"l"((const char*) (ring + (size_t) (pj % kConvRing) * w) + q));
 #else
+            #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 900   // the L2 prefetch: sm_90 and up (an optimization, not a correctness path)
             asm volatile("cp.async.bulk.prefetch.L2.global [%0], %1;" ::"l"(ring + (size_t) (pj % kConvRing) * w), "r"((unsigned) (w * 4))
+            #endif
                          : "memory");
 #endif
         }
@@ -256,7 +258,9 @@ __device__ __forceinline__ void kv_read_ahead(const MixNorm& a) {
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 900   // no bulk prefetch below 9.0: a line at a time
         for (uint64_t q = 0; q < take; q += 128) asm volatile("prefetch.global.L2 [%0];" ::"l"(base + start + q));
 #else
+        #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 900   // the L2 prefetch: sm_90 and up (an optimization, not a correctness path)
         asm volatile("cp.async.bulk.prefetch.L2.global [%0], %1;" ::"l"(base + start), "r"((unsigned) take) : "memory");
+        #endif
 #endif
     }
 }

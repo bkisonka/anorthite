@@ -277,7 +277,9 @@ __global__ void __launch_bounds__(32) dense_tc_l2_kernel(const uint8_t* __restri
                      hi = (size_t) (blockIdx.x + 1) * n16 / gridDim.x * 16;
         for (size_t o = lo; o < hi; o += 65536) {
             const unsigned sz = (unsigned) (hi - o < 65536 ? hi - o : 65536);
+            #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 900   // the L2 prefetch: sm_90 and up (an optimization, not a correctness path)
             asm volatile("cp.async.bulk.prefetch.L2.global [%0], %1;" ::"l"(w + o), "r"(sz) : "memory");
+            #endif
         }
     }
     pdl_launch_dependents();

@@ -144,7 +144,7 @@ __device__ void l2_read_ahead_block(const L2Ranges& r, uint32_t* mark, uint32_t 
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 900   // no bulk prefetch below 9.0: a line at a time
             for (uint64_t q = 0; q < take; q += 128) asm volatile("prefetch.global.L2 [%0];" ::"l"(src + q));
 #else
-            // The gate is consumed first. Keep later ranges through the intervening attention products.
+            #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 900   // the L2 prefetch: sm_90 and up (an optimization, not a correctness path)
             if (i > 0) {
                 uint64_t policy;
                 asm volatile("createpolicy.fractional.L2::evict_last.L2::evict_unchanged.b64 %0, 1.0;" : "=l"(policy));
@@ -153,6 +153,7 @@ __device__ void l2_read_ahead_block(const L2Ranges& r, uint32_t* mark, uint32_t 
             } else {
                 asm volatile("cp.async.bulk.prefetch.L2.global [%0], %1;" ::"l"(src), "r"((unsigned) take) : "memory");
             }
+            #endif
 #endif
             last = src + take - 16;
             o += take;

@@ -61,7 +61,9 @@ __device__ __forceinline__ void tile_load(uint8_t* dst, unsigned long long* bar,
 }
 // thread 0: `bytes` from `src` into L2
 __device__ __forceinline__ void tile_prefetch(const uint8_t* src, unsigned bytes) {
-    basalt::kernels::ptx::bulk_prefetch_l2(src, bytes);
+    #if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 900   // the L2 prefetch: sm_90 and up (an optimization, not a correctness path)
+    asm volatile("cp.async.bulk.prefetch.L2.global [%0], %1;" ::"l"(src), "r"(bytes) : "memory");
+    #endif
 }
 #endif
 
