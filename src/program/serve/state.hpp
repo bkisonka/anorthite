@@ -144,7 +144,8 @@ public:
             reply_flavor_set = true;
             std::string merr;
             std::string proto, pre, arch;
-            if (model_file.load_meta(merr)) {
+            const bool meta_ok = model_file.load_meta(merr);
+            if (meta_ok) {
                 if (const basalt::core::Json* kv = model_file.meta().get("gguf_kv")) {
                     if (const basalt::core::Json* v = kv->get("tokenizer.chat_protocol"); v && v->is_string())
                         proto = v->s;
@@ -153,6 +154,10 @@ public:
                 }
             }
             reply_flavor_ = tcall::resolve_tool_flavor(proto, pre, arch);
+            if (tcall::rt2_trace())
+                std::fprintf(stderr, "rt2: flavor meta=%s proto='%s' pre='%s' arch='%s' -> %d\n",
+                             meta_ok ? "ok" : merr.c_str(), proto.c_str(), pre.c_str(), arch.c_str(),
+                             (int) reply_flavor_);
         }
         return reply_flavor_;
     }

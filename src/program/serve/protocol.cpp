@@ -549,6 +549,8 @@ int Runtime::init_protocol() {
                 std::string tools_json;
                 if (body.contains("tools") && body["tools"].is_array() && !body["tools"].empty())
                     tools_json = body["tools"].dump();
+                if (tcall::rt2_trace())
+                    std::fprintf(stderr, "rt2: msg tools=%zu bytes\n", tools_json.size());
                 return gent_push(rendered, /*sp=*/true, head, line_out, open_think, std::move(tools_json));
             } catch (const std::exception& e) {
                 line_out = std::string("ERR msg render: ") + e.what();

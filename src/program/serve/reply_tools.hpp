@@ -18,6 +18,8 @@
 
 #include "basalt/program/utf8_tail.hpp"
 
+#include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <string>
@@ -27,6 +29,16 @@
 
 namespace basalt::program::serve {
 namespace tcall {
+
+/// The T2 acceptance trace (LH_REPLY_TOOLS_TRACE): where the chain flavor -> tools -> parser -> feed
+/// stands. The frames themselves print without it.
+inline bool rt2_trace() {
+    static const bool on = [] {
+        const char* v = std::getenv("LH_REPLY_TOOLS_TRACE");
+        return v != nullptr && *v != '\0' && *v != '0';
+    }();
+    return on;
+}
 
 enum class ToolFlavor {
     None,       // no parser: the reply rides raw text (the F3 split stays)
@@ -113,8 +125,26 @@ inline std::unique_ptr<ReplyParser> make_reply_parser(ToolFlavor flavor, bool th
     bool have_tools = false;
     if (!tools_json.empty()) {
         try {
-            tools = Json::parse(tools_json);
-            have_tools = tools.is_array();
+            Json body = Json::parse(tools_json);
+            if (body.is_array()) {
+                // The request's tools ride the API shape (OpenAI's {"type": "function", "function": {...}}; the
+                // flat named object for Anthropic's) - the parser's schemas want the flat named object, and the
+                // oracle unwraps the wrapper the same way before the parser sees the list (frontend._tool_list).
+                Json flat = Json::array();
+                for (const auto& t : body) {
+                    if (!t.is_object()) continue;
+                    const Json fn = t.contains("type") && t["type"] == "function" && t.contains("function") &&
+                                            t["function"].is_object()
+                                        ? t["function"]
+                                        : t;
+                    if (!fn.contains("name") || !fn["name"].is_string() || fn["name"].get<std::string>().empty())
+                        continue;
+                    if (fn.contains("parameters") && !fn["parameters"].is_object()) continue;
+                    flat.push_back(fn);
+                }
+                tools = std::move(flat);
+                have_tools = !tools.empty();
+            }
         } catch (...) {
             have_tools = false;
         }

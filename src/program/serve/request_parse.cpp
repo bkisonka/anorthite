@@ -229,6 +229,10 @@ Flow Request::parse() {
                         tools_json = tt->second;
                     if (!tools_json.empty() && runtime_.reply_flavor() != tcall::ToolFlavor::None)
                         reply_tools = tcall::make_reply_parser(runtime_.reply_flavor(), reply_open_think, tools_json);
+                    if (tcall::rt2_trace())
+                        std::fprintf(stderr, "rt2: parse seq=%llu tools=%zu flavor=%d parser=%s\n",
+                                     (unsigned long long) it->first, tools_json.size(),
+                                     (int) runtime_.reply_flavor(), reply_tools ? "built" : "none");
                 }
                 runtime_.gent_ids.erase(runtime_.gent_ids.begin(), std::next(it));
                 // basalt fork (F3 fix): std::next on the map's end()/begin()
