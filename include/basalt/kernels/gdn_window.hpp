@@ -167,13 +167,12 @@ void gdn_fold_check(const GdnFoldCheck& c, void* stream);
 /// the recurrence kernels compute.  Reads a.x, a.w_alpha, a.w_beta, a.dt, a.ssm_a, a.ab_add only.
 void dec_gdn_gates(const DecRecArgs& a, int n_tok, float* gates, void* stream);
 /// dec_gdn_rec in two launches: the split kernel (conv, gates, recurrence; never reads z) writes the raw output to
-/// a.o, dec_gdn_rec_norm applies the gated RMS norm and writes a.yq (and a.y); the same bits as dec_gdn_rec.  The z
-/// projection can run beside the split kernel.
+/// a.o, dec_gdn_rec_norm applies the gated RMS norm and writes a.yq (and a.y); the same bits as dec_gdn_rec, up to
+/// kDecMaxT rows (past kSegMaxT the split form of rec_tree32_kernel).  The z projection can run beside the split kernel.
 void dec_gdn_rec_split(const DecRecArgs& a, int n_tok, void* stream);
 void dec_gdn_rec_norm(const DecRecArgs& a, int n_tok, void* stream);
 /// The verify window's GDN block around native q8_1 + qkv/z/out projections, as run: dec_gdn_rec_split beside the z
 /// projection (z forked after the q8_1, beside qkv too), then dec_gdn_rec_norm.  Mode 1 is dec_gdn_rec after z, 2 forks
-/// z after qkv.
 /// z after qkv.  The fused recurrence runs on thread-block clusters, so a card below compute capability 9.0 (Ada) gets
 /// mode 0: the callers then take the per-stage kernels (gdn_conv_l2_multi, gdn_ab_multi, gdn_step_norm_multi).
 int dec_gdnf_mode();

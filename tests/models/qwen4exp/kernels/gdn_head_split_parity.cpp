@@ -182,6 +182,7 @@ std::vector<V> down(const V* d, size_t n) {
 
 // a layer (whole or sliced) on one card, with its window buffers
 struct Card {
+    bool cluster = true;     // this card has thread-block clusters: dec_gdn_rec runs on it
     int dev = 0, hk = 0, hv = 0, c = 0, zv = 0;
     int tq = 0, tz = 0, to = 0;
     void *wqkv = nullptr, *wz = nullptr, *wo = nullptr, *xq = nullptr, *yq = nullptr;
@@ -193,6 +194,11 @@ struct Card {
 Card make_card(int dev, const HostLayer& L, int hk, const std::vector<float>& x) {
     CK(cudaSetDevice(dev));
     Card k;
+    {
+        cudaDeviceProp p{};
+        CK(cudaGetDeviceProperties(&p, dev));
+        k.cluster = p.major >= 9;
+    }
     k.dev = dev; k.hk = hk; k.hv = hk * HV / HK; k.c = (2 * hk + k.hv) * S; k.zv = k.hv * S;
     k.tq = L.tq; k.tz = L.tz; k.to = L.to;
     k.wqkv = upload(L.wqkv); k.wz = upload(L.wz); k.wo = upload(L.wo);
@@ -230,7 +236,7 @@ void run_card(const Card& k, int T, cudaStream_t s) {
     a.state = k.state; a.qkv = k.qkv; a.conv_w = k.conv_w; a.x = k.x; a.w_alpha = k.wa; a.w_beta = k.wb;
     a.dt = k.dt; a.ssm_a = k.ssm_a; a.z = k.z; a.gamma = k.gamma; a.h = k.h; a.gate = k.gate; a.beta = k.beta;
     a.yq = k.yq; a.C = k.c; a.n_embd = N; a.h_k = k.hk; a.h_v = k.hv; a.eps = EPS; a.early_trigger = false;
-    if (g_cluster) {
+    if (k.cluster) {
         dec_gdn_rec(a, T, s);
     } else {
         a.o = k.o;
