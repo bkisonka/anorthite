@@ -267,9 +267,14 @@ add_library(prefill_fp4 STATIC src/prefill/moe_fp4.cu src/prefill/fp4_dense_quan
 set_target_properties(prefill_fp4 PROPERTIES CUDA_ARCHITECTURES ${BASALT_CUDA_ARCH_A})
 target_include_directories(prefill_fp4 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(prefill_fp4 PUBLIC prefill_fp4_dense mmq ${_gpu_runtime_target})
-add_library(prefill_mxfp8 STATIC src/prefill/moe_mxfp8.cu src/prefill/mx8_dense.cu)
+add_library(prefill_mxfp8 STATIC src/prefill/moe_mxfp8.cu)
 set_target_properties(prefill_mxfp8 PROPERTIES CUDA_ARCHITECTURES "${BASALT_CUDA_ARCHS_A}")   # the block-scaled mma (8.9: f16 on the decoded codes)
-set_source_files_properties(src/prefill/mx8_dense.cu PROPERTIES CUDA_ARCHITECTURES "${BASALT_CUDA_ARCH_A}")
+# mx8_dense's block-scaled mma has no older-card form: the Blackwell "a" instructions alone
+add_library(mx8_dense STATIC src/prefill/mx8_dense.cu)
+set_target_properties(mx8_dense PROPERTIES CUDA_ARCHITECTURES "${BASALT_CUDA_ARCH_A}")
+target_include_directories(mx8_dense PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(mx8_dense PUBLIC ${_gpu_runtime_target})
+target_link_libraries(prefill_mxfp8 PUBLIC mx8_dense)
 target_include_directories(prefill_mxfp8 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(prefill_mxfp8 PUBLIC core ${_gpu_runtime_target})
 # MMQ's MXFP8 products run on this GEMM
