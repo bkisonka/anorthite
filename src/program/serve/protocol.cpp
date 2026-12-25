@@ -4,6 +4,7 @@
 #include "basalt/protocol.hpp"
 #include "state.hpp"
 #include "chat_render.hpp"
+#include "qwen4_encoder.hpp"
 #include "basalt_git.h"
 #include "basalt_version.h"
 #include "basalt/platform/cpu.hpp"
@@ -318,7 +319,10 @@ namespace {
 // basalt fork: the chat dialect of a pack's tool flavor - what the oracle's serve/models/* know of it
 // (chat_render.hpp). The Qwen Jinja family and Gemma-4's template read the OpenAI wrapper; the base dialect
 // hands its template the bare function; Mistral-5's and Muse-Glimmer's templates take a system turn anywhere;
-// Inkling-2's has a `minimal` level. Muse-Glimmer's own prompt additions (a BOS, the current date) are not ported.
+// Inkling-2's has a `minimal` level; Gemma-4's and Muse-Glimmer's renderers name the template's bos_token, and
+// Muse-Glimmer's the day's date; a Qwen4 pack's prompt is its encoder's (qwen4_encoder.hpp). The dialects whose
+// prompt is an encoder of their own beyond Qwen4's (DeepSeek's, Mistral-5's, Ernie's) still render through the
+// Jinja default - not ported.
 ChatDialect chat_dialect_of(const tcall::ToolFlavor flavor) {
     using Kind = ChatDialect::Kind;
     ChatDialect d;
@@ -359,6 +363,9 @@ ChatDialect chat_dialect_of(const tcall::ToolFlavor flavor) {
             d.tool_shape = ToolShape::Flat;
             d.late_system = true;
             d.kind = Kind::Muse;
+            d.bos_token = "<|begin_of_text|>";   // the renderer's own kwarg
+            d.writes_current_date = true;        // its strftime_now
+            d.tool_result_fallback_name = "tool";
             break;
         case tcall::ToolFlavor::None:
             break;   // a pack of a flavor the reply parser does not know: the tools ride as sent
@@ -463,13 +470,17 @@ int Runtime::init_protocol() {
         // loop the matching GEN/SGEN/BGEN line, with "@<seq>" where the ids would be.  False: the input ends inside the
         // payload.
         // tokenize a rendered prompt and hand the main loop `GEN @seq` (the
-        // GENT tail; the MSG verb renders first and lands here)
+        // GENT tail; the MSG verb renders first and lands here).  `plain` (byte
+        // spans) and `cuts` (byte offsets) come from an encoder of segments (the
+        // Qwen4 pack's): its data is text and each segment tokenizes on its own.
         auto gent_push = [&](const std::string& text, bool sp, const std::string& head,
                              std::string& line_out, bool open_think = false,
-                             std::string tools_json = {}) -> bool {
+                             std::string tools_json = {},
+                             const std::vector<basalt::program::Tokenizer::Span>& plain = {},
+                             const std::vector<size_t>& cuts = {}) -> bool {
             std::vector<int32_t> tids;
             std::string terr;
-            if (!text_tokenizer.encode(text, sp, {}, {}, tids, terr)) { line_out = "ERR tokenizer: " + terr; return true; }
+            if (!text_tokenizer.encode(text, sp, plain, cuts, tids, terr)) { line_out = "ERR tokenizer: " + terr; return true; }
             if (tids.empty()) { line_out = "ERR empty prompt"; return true; }
             std::lock_guard<std::mutex> lk(gent_mu);
             const uint64_t seq = ++gent_seq;
@@ -596,7 +607,27 @@ int Runtime::init_protocol() {
                 const nlohmann::ordered_json body = nlohmann::ordered_json::parse(payload);
                 const ChatDialect dialect = chat_dialect_of(reply_flavor());
                 const PreparedChat chat = prepare_chat(body, dialect);
-                const std::string rendered = render_chat(chat_template_src(), body, dialect);
+                const bool add_generation_prompt = body.value("add_generation_prompt", true);
+                // T2: the request's tools ride to the reply parser (the flavor decides whether it runs)
+                std::string tools_json;
+                if (body.contains("tools") && body["tools"].is_array() && !body["tools"].empty())
+                    tools_json = body["tools"].dump();
+                if (tcall::rt2_trace())
+                    std::fprintf(stderr, "rt2: msg tools=%zu bytes\n", tools_json.size());
+                if (dialect.kind == ChatDialect::Kind::Qwen4) {
+                    // basalt fork: chat_protocol qwen4 - the pack's prompt is its own encoder's
+                    // (the oracle's Qwen4Template), not a template's.  The encoder's data
+                    // segments are plain text and every segment tokenizes on its own; the reply
+                    // opens a thinking block where the request did not turn it off (the prompt
+                    // ends in <think> then, in <think></think> when it is off).
+                    const EncodedPrompt q = encode_qwen4(chat, add_generation_prompt);
+                    std::vector<basalt::program::Tokenizer::Span> plain;
+                    plain.reserve(q.plain.size());
+                    for (const auto & s : q.plain) plain.push_back({s.first, s.second});
+                    return gent_push(q.text, /*sp=*/true, head, line_out, thinking_on(chat.kwargs), std::move(tools_json),
+                                     plain, q.cuts);
+                }
+                const std::string rendered = render_chat(chat_template_src(), chat, add_generation_prompt, dialect);
                 auto tail_strip = [](std::string x) {
                     while (!x.empty() && (x.back() == '\n' || x.back() == '\r' || x.back() == ' ')) x.pop_back();
                     return x;
@@ -607,12 +638,6 @@ int Runtime::init_protocol() {
                 // oracle's thinking_on); a template that opens it in the prompt's tail says so by its tail, a
                 // dialect that turns it on by default (Gemma-4) by its switch
                 const bool open_think = dialect.thinking_on_by_default ? thinking_on(chat.kwargs) : tail_opens_think;
-                // T2: the request's tools ride to the reply parser (the flavor decides whether it runs)
-                std::string tools_json;
-                if (body.contains("tools") && body["tools"].is_array() && !body["tools"].empty())
-                    tools_json = body["tools"].dump();
-                if (tcall::rt2_trace())
-                    std::fprintf(stderr, "rt2: msg tools=%zu bytes\n", tools_json.size());
                 return gent_push(rendered, /*sp=*/true, head, line_out, open_think, std::move(tools_json));
             } catch (const std::exception& e) {
                 line_out = std::string("ERR msg render: ") + e.what();

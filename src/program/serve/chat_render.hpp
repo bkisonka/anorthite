@@ -12,45 +12,206 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <functional>
 #include <map>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace basalt::program::serve {
 
-// The python server's content handling: a string stays, an array of parts
-// flattens to the text parts joined, null becomes an empty string.
-inline std::string flatten_content(const nlohmann::ordered_json & content, std::string & err) {
+// ---- python's text rules, as the oracle's refusals and its prints read them -------------
+// one UTF-8 character at `at`: its code point and its length (an ill-formed byte is a character of its own)
+inline std::pair<uint32_t, size_t> utf8_at(const std::string & s, const size_t at) {
+    const unsigned char c = (unsigned char) s[at];
+    if (c < 0x80) return {c, 1};
+    const size_t n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+    if (n == 1 || at + n > s.size()) return {c, 1};
+    uint32_t cp = c & (0xFFu >> (n + 1));
+    for (size_t k = 1; k < n; ++k) {
+        const unsigned char d = (unsigned char) s[at + k];
+        if ((d & 0xC0) != 0x80) return {c, 1};
+        cp = (cp << 6) | (d & 0x3Fu);
+    }
+    return {cp, n};
+}
+
+// str.isspace(): the ASCII whitespace, the section separators, and the Unicode spaces
+inline bool py_isspace(const uint32_t cp) {
+    return (cp >= 0x09 && cp <= 0x0D) || cp == 0x20 || (cp >= 0x1C && cp <= 0x1F) || cp == 0x85 || cp == 0xA0 ||
+           cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200A) || cp == 0x2028 || cp == 0x2029 || cp == 0x202F ||
+           cp == 0x205F || cp == 0x3000;
+}
+
+// str.strip(), lstrip() or rstrip()
+inline std::string py_strip(const std::string & s, const bool left = true, const bool right = true) {
+    size_t b = 0, e = s.size();
+    if (left)
+        while (b < e && py_isspace(utf8_at(s, b).first)) b += utf8_at(s, b).second;
+    if (right)
+        while (e > b) {
+            size_t at = e - 1;   // the start of the last character
+            while (at > b && (((unsigned char) s[at] & 0xC0) == 0x80)) --at;
+            const auto last = utf8_at(s, at);
+            if (!py_isspace(last.first) || at + last.second != e) break;
+            e = at;
+        }
+    return s.substr(b, e - b);
+}
+
+// python's repr of a JSON value, for the oracle's refusal texts ('text' for a string)
+inline std::string py_repr(const nlohmann::ordered_json & v) {
+    if (v.is_string()) {
+        const std::string s = v.get<std::string>();
+        const char q = s.find('\'') != std::string::npos && s.find('"') == std::string::npos ? '"' : '\'';
+        std::string out(1, q);
+        for (size_t at = 0; at < s.size();) {
+            const auto [cp, n] = utf8_at(s, at);
+            if (cp == '\\' || cp == (uint32_t) q) {
+                out += '\\';
+                out += (char) cp;
+            } else if (cp == '\n') out += "\\n";
+            else if (cp == '\r') out += "\\r";
+            else if (cp == '\t') out += "\\t";
+            else if (cp < 0x20 || cp == 0x7f || (cp >= 0x80 && cp <= 0xA0) || cp == 0x1680 ||
+                     (cp >= 0x2000 && cp <= 0x200F) || cp == 0x2028 || cp == 0x2029 || cp == 0x202F ||
+                     cp == 0x205F || cp == 0x3000) {   // the non-printable: controls, separators, format characters
+                char buf[16];
+                if (cp < 0x100) std::snprintf(buf, sizeof buf, "\\x%02x", (unsigned) cp);
+                else std::snprintf(buf, sizeof buf, "\\u%04x", (unsigned) cp);
+                out += buf;
+            } else out += s.substr(at, n);
+            at += n;
+        }
+        out += q;
+        return out;
+    }
+    if (v.is_null()) return "None";
+    if (v.is_boolean()) return v.get<bool>() ? "True" : "False";
+    if (v.is_array()) {
+        std::string out = "[";
+        bool first = true;
+        for (const auto & x : v) {
+            if (!first) out += ", ";
+            first = false;
+            out += py_repr(x);
+        }
+        return out + "]";
+    }
+    if (v.is_object()) {
+        std::string out = "{";
+        bool first = true;
+        for (auto it = v.begin(); it != v.end(); ++it) {
+            if (!first) out += ", ";
+            first = false;
+            out += py_repr(nlohmann::ordered_json(it.key())) + ": " + py_repr(it.value());
+        }
+        return out + "}";
+    }
+    return v.dump();   // a number: python prints it as JSON does
+}
+
+// json.dumps(value, ensure_ascii=False): python's separators, the keys in the wire's order
+inline std::string py_dumps(const nlohmann::ordered_json & v) {
+    if (v.is_array()) {
+        std::string out = "[";
+        bool first = true;
+        for (const auto & x : v) {
+            if (!first) out += ", ";
+            first = false;
+            out += py_dumps(x);
+        }
+        return out + "]";
+    }
+    if (v.is_object()) {
+        std::string out = "{";
+        bool first = true;
+        for (auto it = v.begin(); it != v.end(); ++it) {
+            if (!first) out += ", ";
+            first = false;
+            out += nlohmann::ordered_json(it.key()).dump() + ": " + py_dumps(it.value());
+        }
+        return out + "}";
+    }
+    return v.dump();   // a string's escapes are python's; null, the booleans and the numbers print the same
+}
+
+// python type(x).__name__ for the refusal texts.
+inline const char* json_type_name(const nlohmann::ordered_json & v) {
+    if (v.is_string()) return "str";
+    if (v.is_array()) return "list";
+    if (v.is_boolean()) return "bool";
+    if (v.is_number_integer()) return "int";
+    if (v.is_number_float()) return "float";
+    if (v.is_object()) return "dict";
+    return "NoneType";
+}
+
+inline bool nonempty_string(const nlohmann::ordered_json & v) {
+    return v.is_string() && !v.get<std::string>().empty();
+}
+
+// A list of objects from `value` (the oracle's _object_list): a double-encoded JSON string is decoded;
+// None is empty, anything else is refused naming `name`.
+inline nlohmann::ordered_json object_list(const nlohmann::ordered_json & value, const std::string & name) {
+    if (value.is_null()) return nlohmann::ordered_json::array();
+    nlohmann::ordered_json v = value;
+    if (v.is_string()) {
+        nlohmann::ordered_json parsed = nlohmann::ordered_json::parse(v.get<std::string>(), nullptr, /*allow_exceptions=*/false);
+        if (parsed.is_discarded())
+            throw std::runtime_error(name + " must be a list of objects (a string was sent that is not JSON)");
+        v = std::move(parsed);
+    }
+    if (!v.is_array()) throw std::runtime_error(name + " must be a list of objects");
+    for (const auto & m : v)
+        if (!m.is_object()) throw std::runtime_error(name + " must be a list of objects");
+    return v;
+}
+
+// The python server's content handling for a text conversation (serve/frontend.py: _parts_of ->
+// _text_of): a string stays, null is "", an object is a list of one part; of a list's parts the text
+// ones count (type text, input_text or none) - each as its `text` (null is "") - and the others are
+// passed over as the oracle passes them.  `parts` (optional) takes the text parts one by one where
+// more than one was sent: an encoder that tokenizes a part on its own reads them so (TextParts).  A
+// part carrying a picture or a video is refused: the MSG path serves text.
+inline std::string flatten_content(const nlohmann::ordered_json & content, std::string & err,
+                                   std::vector<std::string> * parts = nullptr) {
     if (content.is_null()) return {};
     if (content.is_string()) return content.get<std::string>();
-    if (content.is_array()) {
-        std::string text;
-        for (const auto & part : content) {
-            if (part.is_string()) {
-                text += part.get<std::string>();
-                continue;
-            }
-            if (part.is_object()) {
-                const auto type = part.contains("type") && part["type"].is_string()
-                                      ? part["type"].get<std::string>()
-                                      : std::string();
-                if (type == "text" || type == "input_text" || type.empty()) {
-                    if (part.contains("text") && part["text"].is_string())
-                        text += part["text"].get<std::string>();
-                    continue;
-                }
-            }
-            err = "content part is neither text nor a text part";
+    nlohmann::ordered_json list;
+    if (content.is_object()) list.push_back(content);
+    else if (content.is_array()) list = content;
+    else {
+        err = "content must be a string, list, or object";
+        return {};
+    }
+    std::vector<std::string> out;
+    for (const auto & part : list) {
+        if (!part.is_object()) continue;
+        const std::string type = nonempty_string(part.contains("type") ? part["type"] : nlohmann::ordered_json())
+                                     ? part["type"].get<std::string>() : std::string();
+        if (type == "image_url" || type == "input_image" || type == "image" || type == "video_url" ||
+            type == "input_video" || type == "video") {
+            err = "a " + type + " part is not served: this path takes text";
             return {};
         }
-        return text;
+        if (!type.empty() && type != "text" && type != "input_text") continue;
+        const nlohmann::ordered_json text = part.contains("text") ? part["text"] : nlohmann::ordered_json();
+        if (!text.is_null() && !text.is_string()) {
+            err = "content text must be a string";
+            return {};
+        }
+        out.push_back(text.is_string() ? text.get<std::string>() : std::string());
     }
-    err = "content must be a string, an array of parts, or null";
-    return {};
+    std::string joined;
+    for (const auto & t : out) joined += t;
+    if (parts && out.size() > 1) *parts = std::move(out);
+    return joined;
 }
 
 // The template context of a history tool call: function.name (a non-empty
@@ -85,9 +246,9 @@ inline nlohmann::ordered_json normalized_tool_calls(const nlohmann::ordered_json
             nf["arguments"] = nlohmann::ordered_json::object();
         } else if (args.is_string()) {
             const std::string raw = args.get<std::string>();
-            nlohmann::ordered_json parsed = raw.find_first_not_of(" \t\r\n\f\v") == std::string::npos
-                                        ? nlohmann::ordered_json::object()
-                                        : nlohmann::ordered_json::parse(raw, nullptr, /*allow_exceptions=*/false);
+            nlohmann::ordered_json parsed = py_strip(raw).empty()
+                                            ? nlohmann::ordered_json::object()
+                                            : nlohmann::ordered_json::parse(raw, nullptr, /*allow_exceptions=*/false);
             if (parsed.is_discarded()) parsed = std::move(args); // unparsable: as written
             if (parsed.is_object()) nf["arguments"] = std::move(parsed);
             else {
@@ -124,8 +285,9 @@ enum class ToolShape {
 // own kwarg names (template_kwargs).
 struct ChatDialect {
     // the oracle's dialect, as far as its prompt is a Jinja template (the dialects whose
-    // prompt is an encoder of their own - Qwen4's, DeepSeek's, Mistral-5's, Ernie's - are
-    // not rendered through a template; their effort rules are here for completeness)
+    // prompt is an encoder of their own - DeepSeek's, Mistral-5's, Ernie's - are not
+    // rendered through a template; their effort rules are here for completeness; a Qwen4
+    // pack's prompt is qwen4_encoder.hpp's)
     enum class Kind {
         Base,       // no names of its own
         Qwen,       // the Qwen Jinja family
@@ -142,21 +304,17 @@ struct ChatDialect {
     Kind kind = Kind::Base;
     bool minimal_effort = false;           // the template has a `minimal` level (else minimal is thinking off)
     bool thinking_on_by_default = false;   // Gemma-4: enable_thinking unless the request turned it off (the template's own default is off)
-    const char * bos_token = nullptr;      // Gemma-4: the template's bos_token - the prompt opens with it
+    const char * bos_token = nullptr;      // Gemma-4, Muse-Glimmer: the template's bos_token - the prompt opens with it
+    bool writes_current_date = false;      // Muse-Glimmer: the template writes the day's date unless the render names current_date
+    const char * tool_result_fallback_name = nullptr;   // Muse-Glimmer: a tool result no call names is "tool"
 };
 
-// python's type(x).__name__ for the refusal texts.
-inline const char* json_type_name(const nlohmann::ordered_json & v) {
-    if (v.is_string()) return "str";
-    if (v.is_array()) return "list";
-    if (v.is_boolean()) return "bool";
-    if (v.is_number_integer()) return "int";
-    if (v.is_number_float()) return "float";
-    return "NoneType";
-}
-
-inline bool nonempty_string(const nlohmann::ordered_json & v) {
-    return v.is_string() && !v.get<std::string>().empty();
+// python's truth of a JSON value (None, False, 0, "" and an empty container are false)
+inline bool py_truthy(const nlohmann::ordered_json & v) {
+    if (v.is_null()) return false;
+    if (v.is_boolean()) return v.get<bool>();
+    if (v.is_number()) return v != nlohmann::ordered_json(0) && !(v.is_number_float() && v.get<double>() == 0.0);
+    return !v.empty();
 }
 
 // The request's tools as the template takes them (the oracle's _tool_list, then
@@ -165,17 +323,23 @@ inline bool nonempty_string(const nlohmann::ordered_json & v) {
 // tool's schema ("parameters") is an object when it is there - a string or a
 // list would otherwise fail on the model's first call of that tool.
 inline nlohmann::ordered_json normalized_tools(const nlohmann::ordered_json & tools, ToolShape shape) {
-    if (tools.is_null() || (tools.is_array() && tools.empty())) return nlohmann::ordered_json::array();
+    if (!tools.is_null() && tools.empty()) return nlohmann::ordered_json::array();
     const std::string shape_text = shape == ToolShape::Wrapped
         ? "{\"type\": \"function\", \"function\": {\"name\": ..., \"parameters\": {...}}}"
         : "{\"name\": ..., \"parameters\": {...}}";
     const auto refuse = [&](const std::string & what) {
         throw std::runtime_error("tools must be a list of tool objects, each " + shape_text + what);
     };
-    if (!tools.is_array()) refuse("");
+    // python: _object_list(value, "tools").copy() - its ValueError names the same shape
+    nlohmann::ordered_json list;
+    try {
+        list = object_list(tools, "tools");
+    } catch (const std::exception &) {
+        refuse("");
+    }
     nlohmann::ordered_json out = nlohmann::ordered_json::array();
-    for (size_t i = 0; i < tools.size(); ++i) {
-        const nlohmann::ordered_json & t = tools[i];
+    for (size_t i = 0; i < list.size(); ++i) {
+        const nlohmann::ordered_json & t = list[i];
         if (!t.is_object()) refuse("");
         const bool wrapped = t.contains("type") && t["type"] == "function";
         nlohmann::ordered_json fn = wrapped && t.contains("function") ? t["function"] : t;   // python: t.get(wrapper, t)
@@ -231,9 +395,11 @@ inline void order_tool_results(nlohmann::ordered_json & msgs) {
             for (const auto & s : v) if (s.empty()) return false;
             return true;
         };
+        // a complete, unambiguous run: as many results as calls, every id a distinct non-empty
+        // string, and the two sets the same - a result whose id names no call is left where it is
+        const std::set<std::string> call_set(calls.begin(), calls.end()), result_set(results.begin(), results.end());
         if (calls.size() == results.size() && all_named(calls) && all_named(results) &&
-            std::set<std::string>(calls.begin(), calls.end()).size() == calls.size() &&
-            std::set<std::string>(results.begin(), results.end()).size() == results.size()) {
+            call_set.size() == calls.size() && result_set.size() == results.size() && call_set == result_set) {
             std::map<std::string, size_t> rank;
             for (size_t k = 0; k < calls.size(); ++k) rank[calls[k]] = k;
             std::stable_sort(msgs.begin() + (std::ptrdiff_t) i, msgs.begin() + (std::ptrdiff_t) j,
@@ -250,7 +416,7 @@ inline void order_tool_results(nlohmann::ordered_json & msgs) {
 // none (a call with no id gets one made up) and its function's name when it
 // carries none. A template that names a result after the call whose id it carries
 // then reads every run right, wire ids or none.
-inline void tie_results_to_calls(nlohmann::ordered_json & msgs) {
+inline void tie_results_to_calls(nlohmann::ordered_json & msgs, const char * fallback_name = nullptr) {
     nlohmann::ordered_json calls = nlohmann::ordered_json::array();
     size_t n = 0;
     for (auto & m : msgs) {
@@ -260,9 +426,12 @@ inline void tie_results_to_calls(nlohmann::ordered_json & msgs) {
                     m["tool_call_id"] = calls[n]["id"];
                 const nlohmann::ordered_json & fn = calls[n]["function"];
                 if (!nonempty_string(m.contains("name") ? m["name"] : nlohmann::ordered_json()) && fn.is_object() &&
-                    fn.contains("name"))
+                    nonempty_string(fn.contains("name") ? fn["name"] : nlohmann::ordered_json()))
                     m["name"] = fn["name"];
             }
+            // Muse-Glimmer's renderer: a result nothing names is "tool" (its template prints the name as it is)
+            if (fallback_name && !nonempty_string(m.contains("name") ? m["name"] : nlohmann::ordered_json()))
+                m["name"] = fallback_name;
             ++n;
         } else if (m["role"] == "assistant" && m.contains("tool_calls")) {
             calls = nlohmann::ordered_json::array();
@@ -292,13 +461,16 @@ inline void tie_results_to_calls(nlohmann::ordered_json & msgs) {
 // of results goes back to its call's order, each result is tied to its call, and
 // a system message after the first stays a system message only where the
 // template takes one anywhere (the dialect's late_system); else it is the user's,
-// in place - merging it into the first would change the prompt start.
+// in place - merging it into the first would change the prompt start.  A message
+// whose text came in several parts carries them as `_parts` (the oracle's TextParts):
+// the template reads the joined text, an encoder that tokenizes a part on its own
+// reads the parts (render_chat hands no `_parts` to a template).
 inline nlohmann::ordered_json openai_to_messages(const nlohmann::ordered_json & messages,
-                                                 const bool late_system = false) {
-    if (!messages.is_array()) throw std::runtime_error("the MSG body needs a messages array");
+                                                 const bool late_system = false,
+                                                 const char * tool_result_fallback_name = nullptr) {
     nlohmann::ordered_json out = nlohmann::ordered_json::array();
-    for (const auto & m : messages) {
-        if (!m.is_object()) throw std::runtime_error("messages must be a list of objects");
+    for (const auto & m : object_list(messages, "messages")) {
+        if (!m.is_object()) throw std::runtime_error("messages must be a list of objects");   // object_list said so first
         if (!nonempty_string(m.contains("role") ? m["role"] : nlohmann::ordered_json()))
             throw std::runtime_error("each message must have a string role");
         std::string role = m["role"].get<std::string>();
@@ -306,19 +478,25 @@ inline nlohmann::ordered_json openai_to_messages(const nlohmann::ordered_json & 
         nlohmann::ordered_json nm;
         nm["role"] = role;
         std::string err;
-        const std::string text = flatten_content(m.contains("content") ? m["content"] : nlohmann::ordered_json(), err);
+        std::vector<std::string> parts;
+        const std::string text = flatten_content(m.contains("content") ? m["content"] : nlohmann::ordered_json(), err, &parts);
         if (!err.empty()) throw std::runtime_error("message " + role + ": " + err);
         nm["content"] = text;
+        if (parts.size() > 1) nm["_parts"] = std::move(parts);
         if (m.contains("reasoning_content") && !m["reasoning_content"].is_null()) {
             if (!m["reasoning_content"].is_string()) throw std::runtime_error("reasoning_content must be a string");
             if (!m["reasoning_content"].get<std::string>().empty()) nm["reasoning_content"] = m["reasoning_content"];
         }
-        // python: if m.get("tool_calls") - an empty list rides as absent
-        if (m.contains("tool_calls") && !m["tool_calls"].is_null() && !m["tool_calls"].empty()) {
-            if (!m["tool_calls"].is_array())
-                throw std::runtime_error("message " + role + ": tool_calls must be a list of objects");
+        // python: if m.get("tool_calls") - a false value (an empty list among them) rides as absent
+        if (py_truthy(m.contains("tool_calls") ? m["tool_calls"] : nlohmann::ordered_json())) {
+            nlohmann::ordered_json calls_json;
+            try {
+                calls_json = object_list(m["tool_calls"], "tool_calls");
+            } catch (const std::exception & e) {
+                throw std::runtime_error("message " + role + ": " + e.what());
+            }
             std::string terr;
-            auto calls = normalized_tool_calls(m["tool_calls"], terr);
+            auto calls = normalized_tool_calls(calls_json, terr);
             if (!terr.empty()) throw std::runtime_error("message " + role + ": " + terr);
             nm["tool_calls"] = std::move(calls);
         }
@@ -327,18 +505,13 @@ inline nlohmann::ordered_json openai_to_messages(const nlohmann::ordered_json & 
         out.push_back(std::move(nm));
     }
     order_tool_results(out);
-    tie_results_to_calls(out);
+    tie_results_to_calls(out, tool_result_fallback_name);
     if (!late_system) {
         // python: place_late_system(messages, keep=False)
         for (size_t i = 1; i < out.size(); ++i)
             if (out[i]["role"] == "system") out[i]["role"] = "user";
     }
     return out;
-}
-
-// python's repr of a JSON scalar, for the refusal texts ('text' for a string).
-inline std::string py_repr(const nlohmann::ordered_json & v) {
-    return v.is_string() ? "'" + v.get<std::string>() + "'" : v.dump();
 }
 
 // python frontend.EFFORT: a client's spelling of a thinking level -> the level the
@@ -490,6 +663,7 @@ inline void dialect_template_kwargs(nlohmann::ordered_json & out, const ChatDial
             out.erase("enable_thinking");
             if (off) out["reasoning_effort"] = "low";
             out.erase("preserve_reasoning");
+            if (dialect.bos_token) out["bos_token"] = dialect.bos_token;   // the renderer's own kwarg
             break;
         }
         case Kind::Deepseek41:
@@ -499,28 +673,47 @@ inline void dialect_template_kwargs(nlohmann::ordered_json & out, const ChatDial
 }
 
 // The MSG body's kwargs as the model's template takes them (the oracle's
-// Service.thinking_kwargs + template_args): the daemon rides the model's
-// reasoning-effort setting in as a raw "reasoning_effort" string - the server's
-// --reasoning-effort, which effort_kwargs names the level of; `minimal` is thinking
+// Service.thinking_kwargs + template_args, closed by the request rule
+// openai_to_messages ends with): the daemon rides the model's reasoning-effort
+// setting in as a raw "reasoning_effort" string - the server's --reasoning-effort,
+// which effort_kwargs names the level of where the kwargs name no level and no thinking
+// switch of their own; a level already named rides as it is; thinking off from any
+// field is the whole of it (a level beside it does not count); `minimal` is thinking
 // off where the template has no such level; the dialect's effort_level spells the
 // level for the template; and the dialect's own names close it.  Throws the
 // oracle's refusals.
 inline nlohmann::ordered_json template_kwargs(const nlohmann::ordered_json & kwargs, const ChatDialect & dialect) {
     nlohmann::ordered_json out = kwargs.is_object() ? kwargs : nlohmann::ordered_json::object();
-    // Service.thinking_kwargs: the server's setting, as effort_kwargs names it (a value of
-    // another shape takes the oracle's refusal)
-    if (out.contains("reasoning_effort") && (!out["reasoning_effort"].is_number_integer() ||
-                                              out["reasoning_effort"].is_boolean())) {
-        const nlohmann::ordered_json named = effort_kwargs(out["reasoning_effort"]);
+    const auto minimal_off = [&] {   // Service.minimal_off
+        if (out.contains("reasoning_effort") && out["reasoning_effort"] == "minimal" && !dialect.minimal_effort) {
+            out.erase("reasoning_effort");
+            out["enable_thinking"] = false;
+        }
+    };
+    // the server's setting is a raw string; a level the kwargs name themselves is no string
+    bool has_setting = false;
+    std::string setting;
+    if (out.contains("reasoning_effort") && out["reasoning_effort"].is_string()) {
+        has_setting = true;
+        setting = out["reasoning_effort"].get<std::string>();
         out.erase("reasoning_effort");
+    }
+    // Service.thinking_kwargs: the server's setting where the kwargs named no effort and no
+    // thinking switch (effort_kwargs names the level of it; a spelling it does not know is
+    // the oracle's refusal)
+    minimal_off();
+    if (has_setting && !out.contains("reasoning_effort") && !out.contains("enable_thinking")) {
+        const nlohmann::ordered_json named = effort_kwargs(setting);
         for (auto it = named.begin(); it != named.end(); ++it) out[it.key()] = it.value();
     }
-    // Service.minimal_off
-    if (out.contains("reasoning_effort") && out["reasoning_effort"] == "minimal" && !dialect.minimal_effort) {
-        out.erase("reasoning_effort");
-        out["enable_thinking"] = false;
+    // python openai_to_messages: thinking off from any field is the whole of the kwargs
+    if (out.contains("enable_thinking") && out["enable_thinking"] == false) {
+        nlohmann::ordered_json off = nlohmann::ordered_json::object();
+        off["enable_thinking"] = false;
+        out = std::move(off);
     }
     // Service.template_args: minimal_off once more, then the dialect's effort_level
+    minimal_off();
     if (out.contains("reasoning_effort") && !(out["reasoning_effort"].is_null() || out["reasoning_effort"] == ""))
         out["reasoning_effort"] = effort_level(out["reasoning_effort"], dialect);
     dialect_template_kwargs(out, dialect);
@@ -539,32 +732,48 @@ inline PreparedChat prepare_chat(const nlohmann::ordered_json & body, const Chat
     if (!body.contains("messages") || !body["messages"].is_array())
         throw std::runtime_error("the MSG body needs a messages array");
     PreparedChat p;
-    p.messages = openai_to_messages(body["messages"], dialect.late_system);
+    p.messages = openai_to_messages(body["messages"], dialect.late_system, dialect.tool_result_fallback_name);
     p.tools = body.contains("tools") ? normalized_tools(body["tools"], dialect.tool_shape)
                                      : nlohmann::ordered_json::array();
     p.kwargs = template_kwargs(body.contains("kwargs") ? body["kwargs"] : nlohmann::ordered_json(), dialect);
     return p;
 }
 
-// The rendered prompt from an MSG payload: {"messages": [...], "tools": [...]?,
-// "add_generation_prompt": bool?, "kwargs": {name: value}?}.  Throws on a bad
-// shape or an unsupported template construct (fail-closed, the python oracle's
-// messages render as given - no polyfills).  Everything dialect-specific is the
-// ChatDialect's.
-inline std::string render_chat(const std::string & template_src,
-                               const nlohmann::ordered_json & body,
-                               const ChatDialect & dialect = ChatDialect()) {
-    const PreparedChat p = prepare_chat(body, dialect);
+// The template's messages: a template reads the joined text (TextParts is a string to a
+// template), never the parts.
+inline nlohmann::ordered_json template_messages(const nlohmann::ordered_json & messages) {
+    nlohmann::ordered_json out = messages;
+    for (auto & m : out) m.erase("_parts");
+    return out;
+}
 
+// The rendered prompt of a prepared chat through the template.  Throws on an unsupported
+// template construct (fail-closed, the python oracle's messages render as given - no
+// polyfills).  Everything dialect-specific is the ChatDialect's.
+inline std::string render_chat(const std::string & template_src,
+                               const PreparedChat & p,
+                               const bool add_generation_prompt = true,
+                               const ChatDialect & dialect = ChatDialect()) {
     auto tmpl = minja::Parser::parse(template_src, {
         /* .trim_blocks = */ true,
         /* .lstrip_blocks = */ true,
         /* .keep_trailing_newline = */ false,
     });
     minja::Value ctx = minja::Value::object();
-    ctx.set("messages", minja::Value(p.messages));
+    if (dialect.writes_current_date && !(p.kwargs.contains("current_date") && p.kwargs["current_date"].is_string())) {
+        // Muse-Glimmer's renderer names transformers' strftime_now, and the template writes the day's date with
+        // it unless the render names current_date; the date is named here (the template's own `is defined` test
+        // of a callable does not read the same in minja as in python)
+        char today[32] = {0};
+        std::time_t now = std::time(nullptr);
+        std::tm tm{};
+        localtime_r(&now, &tm);
+        std::strftime(today, sizeof today, "%Y-%m-%d", &tm);
+        ctx.set("current_date", minja::Value(std::string(today)));
+    }
+    ctx.set("messages", minja::Value(template_messages(p.messages)));
     ctx.set("tools", !p.tools.empty() ? minja::Value(p.tools) : minja::Value(nullptr));
-    ctx.set("add_generation_prompt", body.value("add_generation_prompt", true));
+    ctx.set("add_generation_prompt", add_generation_prompt);
     for (auto it = p.kwargs.begin(); it != p.kwargs.end(); ++it) {
         if (it.value().is_string()) ctx.set(it.key(), minja::Value(it.value().get<std::string>()));
         else if (it.value().is_boolean()) ctx.set(it.key(), minja::Value(it.value().get<bool>()));
@@ -573,6 +782,14 @@ inline std::string render_chat(const std::string & template_src,
         else if (it.value().is_null()) ctx.set(it.key(), minja::Value(nullptr));
     }
     return tmpl->render(minja::Context::make(std::move(ctx)));
+}
+
+// The rendered prompt from an MSG payload: {"messages": [...], "tools": [...]?,
+// "add_generation_prompt": bool?, "kwargs": {name: value}?}.
+inline std::string render_chat(const std::string & template_src,
+                               const nlohmann::ordered_json & body,
+                               const ChatDialect & dialect = ChatDialect()) {
+    return render_chat(template_src, prepare_chat(body, dialect), body.value("add_generation_prompt", true), dialect);
 }
 
 } // namespace basalt::program::serve

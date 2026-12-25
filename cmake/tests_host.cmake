@@ -402,6 +402,18 @@ basalt_cpu_test(NAME render_openai_golden_test COMMAND render_openai_golden_test
                 "${CMAKE_CURRENT_SOURCE_DIR}/serve/chat_template.jinja"
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/program/render_openai_fixture.json")
 set_tests_properties(render_openai_golden_test PROPERTIES TIMEOUT 60)
+
+# the Qwen4 chat encoder (a pack of chat_protocol qwen4 has no template: its prompt is the
+# encoder's) against the python oracle: an MSG body goes through prepare_chat and the port
+# of serve/models/qwen4_encoding.py; the prompt, the byte spans of the data segments and the
+# byte cuts must be the oracle's, its refusals the port's (the fixture is the oracle's, made
+# through its own service chain; CPU only)
+add_executable(qwen4_encoder_golden_test tests/program/qwen4_encoder_golden_test.cpp)
+target_include_directories(qwen4_encoder_golden_test PRIVATE src src/program vendor/minja/include vendor/minja)
+target_link_libraries(qwen4_encoder_golden_test PRIVATE warnings)
+basalt_cpu_test(NAME qwen4_encoder_golden_test COMMAND qwen4_encoder_golden_test
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/program/qwen4_encoder_fixture.json")
+set_tests_properties(qwen4_encoder_golden_test PROPERTIES TIMEOUT 60)
 # the room of a KV floor on a card of the elastic KV and the cache cut that makes it: pool_floor_room.hpp (CPU only)
 add_executable(pool_floor_room_test tests/program/pool_floor_room_test.cpp)
 target_include_directories(pool_floor_room_test PRIVATE src/models/qwen4exp/serve include)
