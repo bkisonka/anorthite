@@ -536,8 +536,20 @@ int Runtime::init_protocol() {
             if (!read_exact((size_t) nbytes, payload)) { line_out = "ERR the MSG body was cut short"; return false; }
             if (!text_tokenizer_note.empty()) { line_out = "ERR " + text_tokenizer_note; return true; }
             try {
-                const nlohmann::json body = nlohmann::json::parse(payload);
-                const std::string rendered = render_chat(chat_template_src(), body);
+                // basalt fork: the body keeps its key order (the templates print a tool with tojson,
+                // and the oracle prints the wire's order); the reader thread asks the flavor under its own lock
+                const nlohmann::ordered_json body = nlohmann::ordered_json::parse(payload);
+                // basalt fork: the template's tool shape is the dialect's (chat_render.hpp) - the Qwen Jinja
+                // templates and Gemma-4's read the OpenAI wrapper, the base dialect the bare function object
+                const tcall::ToolFlavor flavor = reply_flavor();
+                const ToolShape shape = flavor == tcall::ToolFlavor::Qwen4 || flavor == tcall::ToolFlavor::Qwen35 ||
+                                                flavor == tcall::ToolFlavor::Gemma4
+                                            ? ToolShape::Wrapped
+                                            : ToolShape::Flat;
+                // basalt fork: a template that writes a system turn wherever the conversation holds one
+                // (Mistral-5's, Muse-Glimmer's) takes a late system message as it is
+                const bool late_system = flavor == tcall::ToolFlavor::Mistral5 || flavor == tcall::ToolFlavor::Muse;
+                const std::string rendered = render_chat(chat_template_src(), body, shape, late_system);
                 const std::string trimmed = rendered;
                 auto tail_strip = [](std::string x) {
                     while (!x.empty() && (x.back() == '\n' || x.back() == '\r' || x.back() == ' ')) x.pop_back();

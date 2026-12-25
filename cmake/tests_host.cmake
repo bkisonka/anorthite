@@ -389,6 +389,19 @@ target_include_directories(tool_args_render_test PRIVATE src src/program vendor/
 target_link_libraries(tool_args_render_test PRIVATE warnings)
 basalt_cpu_test(NAME tool_args_render_test COMMAND tool_args_render_test)
 set_tests_properties(tool_args_render_test PROPERTIES TIMEOUT 60)
+
+# the MSG render's message and tool preparation against the python oracle: a raw OpenAI body
+# goes through openai_to_messages, the result ordering, the dialect's tool shape and the
+# Gemma-4 style result tying, then the template - the fixture holds the oracle's prompts and
+# refusals (serve/ of the fork); the default template in both tool shapes and a synthetic
+# Gemma-4 patterned template (CPU only)
+add_executable(render_openai_golden_test tests/program/render_openai_golden_test.cpp)
+target_include_directories(render_openai_golden_test PRIVATE src src/program vendor/minja/include vendor/minja)
+target_link_libraries(render_openai_golden_test PRIVATE warnings)
+basalt_cpu_test(NAME render_openai_golden_test COMMAND render_openai_golden_test
+                "${CMAKE_CURRENT_SOURCE_DIR}/serve/chat_template.jinja"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/program/render_openai_fixture.json")
+set_tests_properties(render_openai_golden_test PROPERTIES TIMEOUT 60)
 # the room of a KV floor on a card of the elastic KV and the cache cut that makes it: pool_floor_room.hpp (CPU only)
 add_executable(pool_floor_room_test tests/program/pool_floor_room_test.cpp)
 target_include_directories(pool_floor_room_test PRIVATE src/models/qwen4exp/serve include)

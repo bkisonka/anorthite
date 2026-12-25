@@ -140,6 +140,7 @@ public:
     /// The reply parser's flavor, from the pack's meta (T2): the chat protocol's name, else the
     /// pre-tokenizer's, else the architecture. Resolved once; the meta may still be unread at construction.
     tcall::ToolFlavor reply_flavor() {
+        std::lock_guard<std::mutex> lock(reply_flavor_mu);   // basalt fork: the reader thread asks too (the MSG render's tool shape)
         if (!reply_flavor_set) {
             reply_flavor_set = true;
             std::string merr;
@@ -161,6 +162,7 @@ public:
         }
         return reply_flavor_;
     }
+    std::mutex reply_flavor_mu{};
     bool reply_flavor_set = false;
     tcall::ToolFlavor reply_flavor_ = tcall::ToolFlavor::None;
     // the stdin reader thread and split-pipeline worker use this object's state: they end before the object does

@@ -321,6 +321,10 @@ public:
     if (is_number()) return get<double>() != 0;
     if (is_string()) return !get<std::string>().empty();
     if (is_array()) return !empty();
+    // basalt fork: an empty object is false, as an empty dict is in python (upstream's minja
+    // says true of every object; the Gemma-4 template gates a tool's `properties:` block on
+    // `if params['properties']` and printed it for a tool without parameters)
+    if (is_object()) return !empty();
     return true;
   }
 

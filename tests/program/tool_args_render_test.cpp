@@ -42,7 +42,7 @@ std::string body_of(const std::string& calls_json) {
 void expect(const char* label, const std::string& calls_json, const std::string& want) {
     ++g_checks;
     try {
-        auto got = render_chat(kTemplate, nlohmann::json::parse(body_of(calls_json)));
+        auto got = render_chat(kTemplate, nlohmann::ordered_json::parse(body_of(calls_json)));
         if (got != want) {
             ++g_failures;
             std::fprintf(stderr, "%s: rendered\n  %s\nwant\n  %s\n", label, got.c_str(), want.c_str());
@@ -56,7 +56,7 @@ void expect(const char* label, const std::string& calls_json, const std::string&
 void expect_refusal(const char* label, const std::string& calls_json, const char* needle) {
     ++g_checks;
     try {
-        auto got = render_chat(kTemplate, nlohmann::json::parse(body_of(calls_json)));
+        auto got = render_chat(kTemplate, nlohmann::ordered_json::parse(body_of(calls_json)));
         ++g_failures;
         std::fprintf(stderr, "%s: rendered «%s», wanted a refusal\n", label, got.c_str());
     } catch (const std::exception& e) {

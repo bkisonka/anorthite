@@ -1,0 +1,4085 @@
+{
+ "gemma_like_template": "{{- bos_token -}}\n{%- if tools or (messages and messages[0]['role'] in ['system', 'developer']) -%}\n<|turn>system\n{%- if messages and messages[0]['role'] in ['system', 'developer'] -%}{{- messages[0]['content'] | trim -}}{%- endif -%}\n{%- for tool in tools -%}\n<|tool>declaration:{{- tool['function']['name'] -}}{description:<|\"|>{{- tool['function']['description'] -}}<|\"|>\n    {%- set params = tool['function']['parameters'] -%}\n    {%- if params -%}\n        ,parameters:{\n        {%- if params['properties'] -%}\n            properties:{ {%- for key, value in params['properties'] | dictsort -%}{{- key -}}:{type:<|\"|>{{- value['type'] | upper -}}<|\"|>}{%- if not loop.last -%},{%- endif -%}{%- endfor -%} },\n        {%- endif -%}\n        {%- if params['required'] -%}\n            required:[{%- for item in params['required'] -%}<|\"|>{{- item -}}<|\"|>{%- if not loop.last -%},{%- endif -%}{%- endfor -%}],\n        {%- endif -%}\n        {%- if params['type'] -%}type:<|\"|>{{- params['type'] | upper -}}<|\"|>{%- endif -%}\n        }\n    {%- endif -%}<tool|>\n{%- endfor -%}\n<turn|>\n{%- endif -%}\n{%- set loop_messages = messages[1:] if messages and messages[0]['role'] in ['system', 'developer'] else messages -%}\n{%- set ns_turn = namespace(last_user_idx=-1) -%}\n{%- for i in range(loop_messages | length) -%}{%- if loop_messages[i]['role'] == 'user' -%}{%- set ns_turn.last_user_idx = i -%}{%- endif -%}{%- endfor -%}\n{%- for message in loop_messages -%}\n{%- if message['role'] != 'tool' -%}\n{%- set role = 'model' if message['role'] == 'assistant' else message['role'] -%}\n<|turn>{{- role -}}\n{%- set thinking_text = message.get('reasoning') or message.get('reasoning_content') -%}\n{%- set thinking_gate = (loop.index0 > ns_turn.last_user_idx) or (preserve_thinking and message.get('tool_calls')) -%}\n{%- if thinking_text and thinking_gate -%}\n<|channel>thought\n{{- thinking_text -}}\n<channel|>\n{%- endif -%}\n{%- if message.get('tool_calls') -%}\n    {%- for tool_call in message.get('tool_calls') -%}\n        {%- set function = tool_call['function'] -%}\n        <|tool_call>call:{{- function['name'] -}}{\n        {%- if function['arguments'] is mapping -%}\n            {%- set ns_args = namespace(found_first=false) -%}\n            {%- for key, value in function['arguments'] | dictsort -%}\n                {%- if ns_args.found_first -%},{%- endif -%}\n                {%- set ns_args.found_first = true -%}\n                {{- key -}}:{{- value | tojson -}}\n            {%- endfor -%}\n        {%- elif function['arguments'] is none -%}\n        {%- else -%}\n            {{- raise_exception(\"chat_template: tool_calls[].function.arguments must be a JSON object (mapping), not a string. Deserialize arguments before passing to the template.\") -}}\n        {%- endif -%}}<tool_call|>\n    {%- endfor -%}\n    {%- set ns_scan = namespace(stopped=false) -%}\n    {%- for k in range(loop.index0 + 1, loop_messages | length) -%}\n        {%- if ns_scan.stopped -%}\n        {%- elif loop_messages[k]['role'] != 'tool' -%}\n            {%- set ns_scan.stopped = true -%}\n        {%- else -%}\n            {%- set follow = loop_messages[k] -%}\n            {%- set ns_tname = namespace(name=follow.get('name') or 'unknown') -%}\n            {%- for tc in message.get('tool_calls') -%}\n                {%- if tc.get('id') == follow.get('tool_call_id') -%}{%- set ns_tname.name = tc['function']['name'] -%}{%- endif -%}\n            {%- endfor -%}\n            <|tool_response>response:{{- ns_tname.name -}}{value:<|\"|>{{- follow.get('content') -}}<|\"|>}<tool_response|>\n        {%- endif -%}\n    {%- endfor -%}\n{%- endif -%}\n{%- if message.get('content') is string -%}\n    {%- if role == 'model' -%}{{- message['content'] | trim -}}{%- else -%}{{- message['content'] | trim -}}{%- endif -%}\n{%- elif message.get('content') is sequence -%}\n    {%- for item in message['content'] -%}{%- if item.get('type') == 'text' -%}{{- item['text'] | trim -}}{%- endif -%}{%- endfor -%}\n{%- endif -%}\n<turn|>\n{%- endif -%}\n{%- endfor -%}\n{%- if add_generation_prompt -%}<|turn>model\n{%- endif -%}",
+ "cases": [
+  {
+   "name": "e01_user_only/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e01_user_only/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e01_user_only/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e02_tools_wire_order/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e02_tools_wire_order/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e02_tools_wire_order/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e03_single_call/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e03_single_call/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e03_single_call/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e04_parallel_reversed/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": "{}"
+        }
+       },
+       {
+        "id": "call_b",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_b",
+      "content": "солнечно, +25"
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "12:00"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_time>\n</function>\n</tool_call>\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n12:00\n</tool_response>\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e04_parallel_reversed/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": "{}"
+        }
+       },
+       {
+        "id": "call_b",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_b",
+      "content": "солнечно, +25"
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "12:00"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_time>\n</function>\n</tool_call>\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n12:00\n</tool_response>\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e04_parallel_reversed/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": "{}"
+        }
+       },
+       {
+        "id": "call_b",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_b",
+      "content": "солнечно, +25"
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "12:00"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_time{}<tool_call|><|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_time{value:<|\"|>12:00<|\"|>}<tool_response|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e05_developer_role/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "developer",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e05_developer_role/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "developer",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e05_developer_role/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "developer",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e06_reasoning_content/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "reasoning_content": "Нужно вызвать get_weather.",
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\nНужно вызвать get_weather.\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e06_reasoning_content/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "reasoning_content": "Нужно вызвать get_weather.",
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\nНужно вызвать get_weather.\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e06_reasoning_content/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "reasoning_content": "Нужно вызвать get_weather.",
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|channel>thoughtНужно вызвать get_weather.<channel|><|tool_call>call:get_weather{city:\"Москва\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e07_no_ids/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": null,
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e07_no_ids/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": null,
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e07_no_ids/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": null,
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e08_unparsable_args/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Моск"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "error: bad json"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=arguments>\n{\"city\": \"Моск\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nerror: bad json\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e08_unparsable_args/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Моск"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "error: bad json"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=arguments>\n{\"city\": \"Моск\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nerror: bad json\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e08_unparsable_args/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Моск"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "error: bad json"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{arguments:\"{\\\"city\\\": \\\"Моск\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>error: bad json<|\"|>}<tool_response|><turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e09_flat_tools/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "name": "get_weather",
+      "description": "Погода в городе",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string",
+         "description": "Город"
+        },
+        "days": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "city"
+       ]
+      }
+     },
+     {
+      "name": "get_time",
+      "description": "Текущее время",
+      "parameters": {
+       "type": "object",
+       "properties": {}
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e09_flat_tools/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "name": "get_weather",
+      "description": "Погода в городе",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string",
+         "description": "Город"
+        },
+        "days": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "city"
+       ]
+      }
+     },
+     {
+      "name": "get_time",
+      "description": "Текущее время",
+      "parameters": {
+       "type": "object",
+       "properties": {}
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e09_flat_tools/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "name": "get_weather",
+      "description": "Погода в городе",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "city": {
+         "type": "string",
+         "description": "Город"
+        },
+        "days": {
+         "type": "integer"
+        }
+       },
+       "required": [
+        "city"
+       ]
+      }
+     },
+     {
+      "name": "get_time",
+      "description": "Текущее время",
+      "parameters": {
+       "type": "object",
+       "properties": {}
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e10_content_parts/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": [
+       {
+        "type": "text",
+        "text": "Ты помощник."
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "Погода "
+       },
+       {
+        "type": "text",
+        "text": "в Москве?"
+       }
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Смотрю."
+       }
+      ],
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": [
+       {
+        "type": "text",
+        "text": "солнечно"
+       }
+      ]
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nСмотрю.\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e10_content_parts/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": [
+       {
+        "type": "text",
+        "text": "Ты помощник."
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "Погода "
+       },
+       {
+        "type": "text",
+        "text": "в Москве?"
+       }
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Смотрю."
+       }
+      ],
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": [
+       {
+        "type": "text",
+        "text": "солнечно"
+       }
+      ]
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nСмотрю.\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e10_content_parts/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": [
+       {
+        "type": "text",
+        "text": "Ты помощник."
+       }
+      ]
+     },
+     {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "Погода "
+       },
+       {
+        "type": "text",
+        "text": "в Москве?"
+       }
+      ]
+     },
+     {
+      "role": "assistant",
+      "content": [
+       {
+        "type": "text",
+        "text": "Смотрю."
+       }
+      ],
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": [
+       {
+        "type": "text",
+        "text": "солнечно"
+       }
+      ]
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно<|\"|>}<tool_response|>Смотрю.<turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e11_mcp_inputschema/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода",
+       "inputSchema": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\"}}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e11_mcp_inputschema/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода",
+       "inputSchema": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\"}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e11_mcp_inputschema/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода",
+       "inputSchema": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>}},type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e12_empty_args_string/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": ""
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "12:00"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_time>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n12:00\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e12_empty_args_string/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": ""
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "12:00"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_time>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n12:00\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e12_empty_args_string/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": ""
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "12:00"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_time{}<tool_call|><|tool_response>response:get_time{value:<|\"|>12:00<|\"|>}<tool_response|><turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e13_argument_order/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2, \"c\": [1, 2.5, true, null], \"s\": \"кавычки \\\" и \\n и \\u2581\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "ок"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n<parameter=c>\n[1, 2.5, true, null]\n</parameter>\n<parameter=s>\nкавычки \" и \n и ▁\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nок\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e13_argument_order/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2, \"c\": [1, 2.5, true, null], \"s\": \"кавычки \\\" и \\n и \\u2581\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "ок"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n<parameter=c>\n[1, 2.5, true, null]\n</parameter>\n<parameter=s>\nкавычки \" и \n и ▁\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nок\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e13_argument_order/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2, \"c\": [1, 2.5, true, null], \"s\": \"кавычки \\\" и \\n и \\u2581\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "ок"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{c:[1, 2.5, true, null],city:\"Москва\",days:2,s:\"кавычки \\\" и \\n и ▁\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>ок<|\"|>}<tool_response|><turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e14_thinking_off/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "enable_thinking": false
+   },
+   "expect": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e14_thinking_off/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "enable_thinking": false
+   },
+   "expect": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e14_thinking_off/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "enable_thinking": false
+   },
+   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e15_extra_keys_kept/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "strict": true,
+      "function": {
+       "name": "get_weather",
+       "description": "Погода",
+       "strict": false,
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода\", \"strict\": false, \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e15_extra_keys_kept/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "strict": true,
+      "function": {
+       "name": "get_weather",
+       "description": "Погода",
+       "strict": false,
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода\", \"strict\": false, \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e15_extra_keys_kept/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "strict": true,
+      "function": {
+       "name": "get_weather",
+       "description": "Погода",
+       "strict": false,
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e16_tool_without_parameters/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "ping",
+       "description": "Пинг"
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"ping\", \"description\": \"Пинг\"}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e16_tool_without_parameters/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "ping",
+       "description": "Пинг"
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"ping\", \"description\": \"Пинг\"}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e16_tool_without_parameters/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "ping",
+       "description": "Пинг"
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>system<|tool>declaration:ping{description:<|\"|>Пинг<|\"|><tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e17_three_calls_shuffled/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "c1",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"a\"}"
+        }
+       },
+       {
+        "id": "c2",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": "{}"
+        }
+       },
+       {
+        "id": "c3",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"b\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c3",
+      "content": "b: дождь"
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": "a: солнце"
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c2",
+      "content": "03:00"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\na\n</parameter>\n</function>\n</tool_call>\n<tool_call>\n<function=get_time>\n</function>\n</tool_call>\n<tool_call>\n<function=get_weather>\n<parameter=city>\nb\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\na: солнце\n</tool_response>\n<tool_response>\n03:00\n</tool_response>\n<tool_response>\nb: дождь\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e17_three_calls_shuffled/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "c1",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"a\"}"
+        }
+       },
+       {
+        "id": "c2",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": "{}"
+        }
+       },
+       {
+        "id": "c3",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"b\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c3",
+      "content": "b: дождь"
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": "a: солнце"
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c2",
+      "content": "03:00"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\na\n</parameter>\n</function>\n</tool_call>\n<tool_call>\n<function=get_time>\n</function>\n</tool_call>\n<tool_call>\n<function=get_weather>\n<parameter=city>\nb\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\na: солнце\n</tool_response>\n<tool_response>\n03:00\n</tool_response>\n<tool_response>\nb: дождь\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e17_three_calls_shuffled/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "c1",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"a\"}"
+        }
+       },
+       {
+        "id": "c2",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": "{}"
+        }
+       },
+       {
+        "id": "c3",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"b\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c3",
+      "content": "b: дождь"
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": "a: солнце"
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c2",
+      "content": "03:00"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"a\"}<tool_call|><|tool_call>call:get_time{}<tool_call|><|tool_call>call:get_weather{city:\"b\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>a: солнце<|\"|>}<tool_response|><|tool_response>response:get_time{value:<|\"|>03:00<|\"|>}<tool_response|><|tool_response>response:get_weather{value:<|\"|>b: дождь<|\"|>}<tool_response|><turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e18_assistant_text_before_call/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": "Смотрю погоду.",
+      "tool_calls": [
+       {
+        "id": "c1",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"a\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": "a: солнце"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nСмотрю погоду.\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\na\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\na: солнце\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e18_assistant_text_before_call/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": "Смотрю погоду.",
+      "tool_calls": [
+       {
+        "id": "c1",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"a\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": "a: солнце"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\nСмотрю погоду.\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\na\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\na: солнце\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e18_assistant_text_before_call/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": "Смотрю погоду.",
+      "tool_calls": [
+       {
+        "id": "c1",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"a\"}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": "a: солнце"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"a\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>a: солнце<|\"|>}<tool_response|>Смотрю погоду.<turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e19_null_tool_content/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "c1",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": "{}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": null
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_time>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e19_null_tool_content/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "c1",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": "{}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": null
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_time>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e19_null_tool_content/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "c1",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": "{}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": null
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_time{}<tool_call|><|tool_response>response:get_time{value:<|\"|><|\"|>}<tool_response|><turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e20_late_system/default/wrapped",
+   "template": "default",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "c1",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": "{}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": "12:00"
+     },
+     {
+      "role": "system",
+      "content": "Второе системное."
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_time>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n12:00\n</tool_response><|im_end|>\n<|im_start|>user\nВторое системное.<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e20_late_system/default/flat",
+   "template": "default",
+   "shape": "flat",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "c1",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": "{}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": "12:00"
+     },
+     {
+      "role": "system",
+      "content": "Второе системное."
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT><|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_time>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\n12:00\n</tool_response><|im_end|>\n<|im_start|>user\nВторое системное.<|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "e20_late_system/gemma_like/wrapped",
+   "template": "gemma_like",
+   "shape": "wrapped",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "c1",
+        "type": "function",
+        "function": {
+         "name": "get_time",
+         "arguments": "{}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "c1",
+      "content": "12:00"
+     },
+     {
+      "role": "system",
+      "content": "Второе системное."
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_time{}<tool_call|><|tool_response>response:get_time{value:<|\"|>12:00<|\"|>}<tool_response|><turn|><|turn>userВторое системное.<turn|><|turn>model",
+   "oracle_error": ""
+  },
+  {
+   "name": "e21_late_system_kept/default/wrapped/late",
+   "template": "default",
+   "shape": "wrapped",
+   "late_system": true,
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "system",
+      "content": "Второе системное."
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {},
+   "expect": "",
+   "oracle_error": "TemplateRequestError: System message must be at the beginning."
+  }
+ ],
+ "refusals": [
+  {
+   "name": "r01_no_role",
+   "request": {
+    "messages": [
+     {
+      "content": "x"
+     }
+    ]
+   },
+   "oracle_error": "ValueError: each message must have a string role"
+  },
+  {
+   "name": "r02_empty_role",
+   "request": {
+    "messages": [
+     {
+      "role": "",
+      "content": "x"
+     }
+    ]
+   },
+   "oracle_error": "ValueError: each message must have a string role"
+  },
+  {
+   "name": "r03_reasoning_not_string",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "reasoning_content": 5
+     }
+    ]
+   },
+   "oracle_error": "ValueError: reasoning_content must be a string"
+  },
+  {
+   "name": "r04_tool_without_name",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "description": "x",
+       "parameters": {}
+      }
+     }
+    ]
+   },
+   "oracle_error": "ValueError: tools[0] has no name: each tool must be {\"type\": \"function\", \"function\": {\"name\": ..., \"parameters\": {...}}}"
+  },
+  {
+   "name": "r05_tool_name_empty",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "",
+       "parameters": {}
+      }
+     }
+    ]
+   },
+   "oracle_error": "ValueError: tools[0] has no name: each tool must be {\"type\": \"function\", \"function\": {\"name\": ..., \"parameters\": {...}}}"
+  },
+  {
+   "name": "r06_parameters_string",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "f",
+       "parameters": "{\"type\": \"object\"}"
+      }
+     }
+    ]
+   },
+   "oracle_error": "ValueError: tools[0] (f): \"parameters\" must be an object (the JSON schema of its parameters), not str"
+  },
+  {
+   "name": "r07_parameters_list",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "f",
+       "parameters": [
+        {
+         "type": "object"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "oracle_error": "ValueError: tools[0] (f): \"parameters\" must be an object (the JSON schema of its parameters), not list"
+  },
+  {
+   "name": "r08_properties_list",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "f",
+       "parameters": {
+        "type": "object",
+        "properties": [
+         {
+          "a": 1
+         }
+        ]
+       }
+      }
+     }
+    ]
+   },
+   "oracle_error": "ValueError: tools[0] (f): \"parameters.properties\" must be an object, not list"
+  },
+  {
+   "name": "r09_tools_not_list",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": {
+     "function": {
+      "name": "f"
+     }
+    }
+   },
+   "oracle_error": "ValueError: tools must be a list of tool objects, each {\"type\": \"function\", \"function\": {\"name\": ..., \"parameters\": {...}}}"
+  },
+  {
+   "name": "r10_tools_not_objects",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     }
+    ],
+    "tools": [
+     "f"
+    ]
+   },
+   "oracle_error": "ValueError: tools must be a list of tool objects, each {\"type\": \"function\", \"function\": {\"name\": ..., \"parameters\": {...}}}"
+  },
+  {
+   "name": "r11_call_without_name",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "a",
+        "type": "function",
+        "function": {
+         "arguments": "{}"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "oracle_error": "ValueError: each tool call must have a string name"
+  },
+  {
+   "name": "r12_call_function_not_object",
+   "request": {
+    "messages": [
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "a",
+        "type": "function",
+        "function": "f"
+       }
+      ]
+     }
+    ]
+   },
+   "oracle_error": "ValueError: tool_calls must be a list of objects (each with a \"function\" object)"
+  },
+  {
+   "name": "r13_messages_not_objects",
+   "request": {
+    "messages": [
+     "x"
+    ]
+   },
+   "oracle_error": "ValueError: messages must be a list of objects"
+  }
+ ]
+}
