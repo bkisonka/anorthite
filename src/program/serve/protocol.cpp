@@ -689,6 +689,12 @@ int Runtime::announce() {
         std::printf("INFO commit=%s%s%s%s\n", BASALT_BENCH_GIT, BASALT_BENCH_DIRTY ? "-dirty" : "",
                     l3.empty() ? "" : " cpu_l3=", l3.c_str());
     }
+    // The pipe protocol's major version (docs/plan-basalt-protocol-token.md):
+    // 2 = the Anorthite line (the upstream verb set + the additive RT/RTT/MSG/
+    // TCS/TCA/TCD and PT think=1). Printed before READY - the daemon gates the
+    // spawn on it; an additive change never bumps the major, unknown lines are
+    // ignored by both sides.
+    std::printf("INFO protocol=2\n");
     if (!o.lossy.empty()) {   // the flags that change the output, for a client that labels what it measures
         std::string flags;
         for (const auto& f : o.lossy) flags += (flags.empty() ? "" : ",") + f.flag;
