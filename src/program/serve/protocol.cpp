@@ -586,6 +586,16 @@ int Runtime::init_protocol() {
             if (l.rfind("MSG ", 0) == 0) {
                 std::string rewritten;
                 const bool framed = take_msg(l, rewritten);
+                if (rewritten.rfind("ERR ", 0) == 0) {
+                    // take_msg refused (bad header, tokenizer, render): say so
+                    // at once, like the PROMPT branch does - a queued ERR would
+                    // reach Request::parse and come back masked as its generic
+                    // "expected: GEN" reply
+                    std::printf("%s\n", rewritten.c_str());
+                    std::fflush(stdout);
+                    if (!framed) break;
+                    continue;
+                }
                 l = rewritten;
                 if (!framed) {   // the input ended inside the payload: report it
                     std::lock_guard<std::mutex> lk(in_mu);
