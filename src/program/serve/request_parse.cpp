@@ -221,13 +221,20 @@ Flow Request::parse() {
             if (it != runtime_.gent_ids.end()) {
                 ids.assign(it->second.begin(), it->second.end());
                 reply_open_think = runtime_.gent_think.count(it->first) != 0 && runtime_.gent_think[it->first];
-                // T2: the request's tools build the reply parser (the flavor decides; without tools the F3
-                // split stays)
+                // T2: a chat request's reply goes through the flavor's parser whether or not tools were
+                // offered - the oracle builds its dialect's parser for every run (service.py:
+                // parser_for_prompt), and that parser is what ends the reasoning by the dialect's own
+                // close (Gemma-4's <channel|>, Mistral-5's [/THINK], Muse-Glimmer's <|eom|>). The F3 split
+                // below reads `</think>` alone: with it a Gemma-4 reply that thinks never closed its
+                // reasoning and the whole answer rode RTT. It stays for a GENT request's raw text and
+                // for a pack of a flavor no parser knows.
                 {
                     std::string tools_json;
-                    if (const auto tt = runtime_.gent_tools.find(it->first); tt != runtime_.gent_tools.end())
-                        tools_json = tt->second;
-                    if (!tools_json.empty() && runtime_.reply_flavor() != tcall::ToolFlavor::None)
+                    // gent_tools holds an entry for every MSG request (empty when no tools were offered); a GENT request has none
+                    const auto tt = runtime_.gent_tools.find(it->first);
+                    const bool from_msg = tt != runtime_.gent_tools.end();
+                    if (from_msg) tools_json = tt->second;
+                    if (from_msg && runtime_.reply_flavor() != tcall::ToolFlavor::None)
                         reply_tools = tcall::make_reply_parser(runtime_.reply_flavor(), reply_open_think, tools_json);
                     if (tcall::rt2_trace())
                         std::fprintf(stderr, "rt2: parse seq=%llu tools=%zu flavor=%d parser=%s\n",

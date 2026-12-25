@@ -490914,6 +490914,7156 @@
     " to=self󲘃"
    ],
    "events": []
+  },
+  {
+   "kind": "events",
+   "name": "nt text think then answer w100000 s1",
+   "flavor": "text",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.\n</think>\n\nПривет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word is enough.\n"
+    },
+    {
+     "kind": "content",
+     "text": "Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt text think then answer w1 s1",
+   "flavor": "text",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "T",
+    "h",
+    "e",
+    " ",
+    "u",
+    "s",
+    "e",
+    "r",
+    " ",
+    "g",
+    "r",
+    "e",
+    "e",
+    "t",
+    "s",
+    ".",
+    " ",
+    "O",
+    "n",
+    "e",
+    " ",
+    "w",
+    "o",
+    "r",
+    "d",
+    " ",
+    "i",
+    "s",
+    " ",
+    "e",
+    "n",
+    "o",
+    "u",
+    "g",
+    "h",
+    ".",
+    "\n",
+    "<",
+    "/",
+    "t",
+    "h",
+    "i",
+    "n",
+    "k",
+    ">",
+    "\n",
+    "\n",
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "T"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "w"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "reasoning",
+     "text": "\n"
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "р"
+    },
+    {
+     "kind": "content",
+     "text": "и"
+    },
+    {
+     "kind": "content",
+     "text": "в"
+    },
+    {
+     "kind": "content",
+     "text": "е"
+    },
+    {
+     "kind": "content",
+     "text": "т"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt text think then answer w3 s1",
+   "flavor": "text",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "\n</",
+    "thi",
+    "nk>",
+    "\n\nП",
+    "рив",
+    "ет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "nou"
+    },
+    {
+     "kind": "reasoning",
+     "text": "gh."
+    },
+    {
+     "kind": "reasoning",
+     "text": "\n"
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "рив"
+    },
+    {
+     "kind": "content",
+     "text": "ет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt text think then answer w8 s1",
+   "flavor": "text",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user",
+    " greets.",
+    " One wor",
+    "d is eno",
+    "ugh.\n</t",
+    "hink>\n\nП",
+    "ривет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user"
+    },
+    {
+     "kind": "reasoning",
+     "text": " greets."
+    },
+    {
+     "kind": "reasoning",
+     "text": " One wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d is eno"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ugh.\n"
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "ривет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt text think cut off w100000 s1",
+   "flavor": "text",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word i"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word i"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt text think cut off w3 s1",
+   "flavor": "text",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt text thinking off w100000 s1",
+   "flavor": "text",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Привет!\nSecond line."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Привет!\nSecond line."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt text thinking off w3 s1",
+   "flavor": "text",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "При",
+    "вет",
+    "!\nS",
+    "eco",
+    "nd ",
+    "lin",
+    "e."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!\nS"
+    },
+    {
+     "kind": "content",
+     "text": "eco"
+    },
+    {
+     "kind": "content",
+     "text": "nd "
+    },
+    {
+     "kind": "content",
+     "text": "lin"
+    },
+    {
+     "kind": "content",
+     "text": "e."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt text no tools empty w100000 s1",
+   "flavor": "text",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    ""
+   ],
+   "events": []
+  },
+  {
+   "kind": "events",
+   "name": "nt id think then answer w100000 s1",
+   "flavor": "id",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.\n󰸂\n\nПривет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word is enough.\n"
+    },
+    {
+     "kind": "content",
+     "text": "\n\nПривет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt id think then answer w1 s1",
+   "flavor": "id",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "T",
+    "h",
+    "e",
+    " ",
+    "u",
+    "s",
+    "e",
+    "r",
+    " ",
+    "g",
+    "r",
+    "e",
+    "e",
+    "t",
+    "s",
+    ".",
+    " ",
+    "O",
+    "n",
+    "e",
+    " ",
+    "w",
+    "o",
+    "r",
+    "d",
+    " ",
+    "i",
+    "s",
+    " ",
+    "e",
+    "n",
+    "o",
+    "u",
+    "g",
+    "h",
+    ".",
+    "\n",
+    "󰸂",
+    "\n",
+    "\n",
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "T"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "w"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "reasoning",
+     "text": "\n"
+    },
+    {
+     "kind": "content",
+     "text": "\n"
+    },
+    {
+     "kind": "content",
+     "text": "\n"
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "р"
+    },
+    {
+     "kind": "content",
+     "text": "и"
+    },
+    {
+     "kind": "content",
+     "text": "в"
+    },
+    {
+     "kind": "content",
+     "text": "е"
+    },
+    {
+     "kind": "content",
+     "text": "т"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt id think then answer w3 s1",
+   "flavor": "id",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "\n󰸂\n",
+    "\nПр",
+    "иве",
+    "т!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "nou"
+    },
+    {
+     "kind": "reasoning",
+     "text": "gh."
+    },
+    {
+     "kind": "reasoning",
+     "text": "\n"
+    },
+    {
+     "kind": "content",
+     "text": "\n"
+    },
+    {
+     "kind": "content",
+     "text": "\nПр"
+    },
+    {
+     "kind": "content",
+     "text": "иве"
+    },
+    {
+     "kind": "content",
+     "text": "т!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt id think then answer w8 s1",
+   "flavor": "id",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user",
+    " greets.",
+    " One wor",
+    "d is eno",
+    "ugh.\n󰸂\n\n",
+    "Привет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user"
+    },
+    {
+     "kind": "reasoning",
+     "text": " greets."
+    },
+    {
+     "kind": "reasoning",
+     "text": " One wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d is eno"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ugh.\n"
+    },
+    {
+     "kind": "content",
+     "text": "\n\n"
+    },
+    {
+     "kind": "content",
+     "text": "Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt id think cut off w100000 s1",
+   "flavor": "id",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word i"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word i"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt id think cut off w3 s1",
+   "flavor": "id",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt id thinking off w100000 s1",
+   "flavor": "id",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Привет!\nSecond line."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Привет!\nSecond line."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt id thinking off w3 s1",
+   "flavor": "id",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "При",
+    "вет",
+    "!\nS",
+    "eco",
+    "nd ",
+    "lin",
+    "e."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!\nS"
+    },
+    {
+     "kind": "content",
+     "text": "eco"
+    },
+    {
+     "kind": "content",
+     "text": "nd "
+    },
+    {
+     "kind": "content",
+     "text": "lin"
+    },
+    {
+     "kind": "content",
+     "text": "e."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt id no tools empty w100000 s1",
+   "flavor": "id",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    ""
+   ],
+   "events": []
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 think then answer w100000 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.<channel|>Привет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word is enough."
+    },
+    {
+     "kind": "content",
+     "text": "Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 think then answer w1 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "T",
+    "h",
+    "e",
+    " ",
+    "u",
+    "s",
+    "e",
+    "r",
+    " ",
+    "g",
+    "r",
+    "e",
+    "e",
+    "t",
+    "s",
+    ".",
+    " ",
+    "O",
+    "n",
+    "e",
+    " ",
+    "w",
+    "o",
+    "r",
+    "d",
+    " ",
+    "i",
+    "s",
+    " ",
+    "e",
+    "n",
+    "o",
+    "u",
+    "g",
+    "h",
+    ".",
+    "<",
+    "c",
+    "h",
+    "a",
+    "n",
+    "n",
+    "e",
+    "l",
+    "|",
+    ">",
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "T"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "w"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "р"
+    },
+    {
+     "kind": "content",
+     "text": "и"
+    },
+    {
+     "kind": "content",
+     "text": "в"
+    },
+    {
+     "kind": "content",
+     "text": "е"
+    },
+    {
+     "kind": "content",
+     "text": "т"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 think then answer w3 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "<ch",
+    "ann",
+    "el|",
+    ">Пр",
+    "иве",
+    "т!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "nou"
+    },
+    {
+     "kind": "reasoning",
+     "text": "gh."
+    },
+    {
+     "kind": "content",
+     "text": "Пр"
+    },
+    {
+     "kind": "content",
+     "text": "иве"
+    },
+    {
+     "kind": "content",
+     "text": "т!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 think then answer w8 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user",
+    " greets.",
+    " One wor",
+    "d is eno",
+    "ugh.<cha",
+    "nnel|>Пр",
+    "ивет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user"
+    },
+    {
+     "kind": "reasoning",
+     "text": " greets."
+    },
+    {
+     "kind": "reasoning",
+     "text": " One wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d is eno"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ugh."
+    },
+    {
+     "kind": "content",
+     "text": "Пр"
+    },
+    {
+     "kind": "content",
+     "text": "ивет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 think cut off w100000 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word "
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word "
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 think cut off w3 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d "
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d "
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 thinking off w100000 s1",
+   "flavor": "gemma4",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Привет!\nSecond line."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Привет!\nSecond line."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 thinking off w3 s1",
+   "flavor": "gemma4",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "При",
+    "вет",
+    "!\nS",
+    "eco",
+    "nd ",
+    "lin",
+    "e."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!\nS"
+    },
+    {
+     "kind": "content",
+     "text": "eco"
+    },
+    {
+     "kind": "content",
+     "text": "nd "
+    },
+    {
+     "kind": "content",
+     "text": "lin"
+    },
+    {
+     "kind": "content",
+     "text": "e."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 no tools empty w100000 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    ""
+   ],
+   "events": []
+  },
+  {
+   "kind": "events",
+   "name": "nt deepseek41 think then answer w100000 s1",
+   "flavor": "deepseek41",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.\n</think>Привет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word is enough.\n"
+    },
+    {
+     "kind": "content",
+     "text": "Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt deepseek41 think then answer w1 s1",
+   "flavor": "deepseek41",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "T",
+    "h",
+    "e",
+    " ",
+    "u",
+    "s",
+    "e",
+    "r",
+    " ",
+    "g",
+    "r",
+    "e",
+    "e",
+    "t",
+    "s",
+    ".",
+    " ",
+    "O",
+    "n",
+    "e",
+    " ",
+    "w",
+    "o",
+    "r",
+    "d",
+    " ",
+    "i",
+    "s",
+    " ",
+    "e",
+    "n",
+    "o",
+    "u",
+    "g",
+    "h",
+    ".",
+    "\n",
+    "<",
+    "/",
+    "t",
+    "h",
+    "i",
+    "n",
+    "k",
+    ">",
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "T"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "w"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "reasoning",
+     "text": "\n"
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "р"
+    },
+    {
+     "kind": "content",
+     "text": "и"
+    },
+    {
+     "kind": "content",
+     "text": "в"
+    },
+    {
+     "kind": "content",
+     "text": "е"
+    },
+    {
+     "kind": "content",
+     "text": "т"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt deepseek41 think then answer w3 s1",
+   "flavor": "deepseek41",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "\n</",
+    "thi",
+    "nk>",
+    "При",
+    "вет",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "nou"
+    },
+    {
+     "kind": "reasoning",
+     "text": "gh."
+    },
+    {
+     "kind": "reasoning",
+     "text": "\n"
+    },
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt deepseek41 think then answer w8 s1",
+   "flavor": "deepseek41",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user",
+    " greets.",
+    " One wor",
+    "d is eno",
+    "ugh.\n</t",
+    "hink>При",
+    "вет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user"
+    },
+    {
+     "kind": "reasoning",
+     "text": " greets."
+    },
+    {
+     "kind": "reasoning",
+     "text": " One wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d is eno"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ugh.\n"
+    },
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt deepseek41 think cut off w100000 s1",
+   "flavor": "deepseek41",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word "
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word "
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt deepseek41 think cut off w3 s1",
+   "flavor": "deepseek41",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d "
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d "
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt deepseek41 thinking off w100000 s1",
+   "flavor": "deepseek41",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Привет!\nSecond line."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Привет!\nSecond line."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt deepseek41 thinking off w3 s1",
+   "flavor": "deepseek41",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "При",
+    "вет",
+    "!\nS",
+    "eco",
+    "nd ",
+    "lin",
+    "e."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!\nS"
+    },
+    {
+     "kind": "content",
+     "text": "eco"
+    },
+    {
+     "kind": "content",
+     "text": "nd "
+    },
+    {
+     "kind": "content",
+     "text": "lin"
+    },
+    {
+     "kind": "content",
+     "text": "e."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt deepseek41 no tools empty w100000 s1",
+   "flavor": "deepseek41",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    ""
+   ],
+   "events": []
+  },
+  {
+   "kind": "events",
+   "name": "nt hy4flash think then answer w100000 s1",
+   "flavor": "hy4flash",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.</think:opensource>Привет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word is enough."
+    },
+    {
+     "kind": "content",
+     "text": "Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt hy4flash think then answer w1 s1",
+   "flavor": "hy4flash",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "T",
+    "h",
+    "e",
+    " ",
+    "u",
+    "s",
+    "e",
+    "r",
+    " ",
+    "g",
+    "r",
+    "e",
+    "e",
+    "t",
+    "s",
+    ".",
+    " ",
+    "O",
+    "n",
+    "e",
+    " ",
+    "w",
+    "o",
+    "r",
+    "d",
+    " ",
+    "i",
+    "s",
+    " ",
+    "e",
+    "n",
+    "o",
+    "u",
+    "g",
+    "h",
+    ".",
+    "<",
+    "/",
+    "t",
+    "h",
+    "i",
+    "n",
+    "k",
+    ":",
+    "o",
+    "p",
+    "e",
+    "n",
+    "s",
+    "o",
+    "u",
+    "r",
+    "c",
+    "e",
+    ">",
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "T"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "w"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "р"
+    },
+    {
+     "kind": "content",
+     "text": "и"
+    },
+    {
+     "kind": "content",
+     "text": "в"
+    },
+    {
+     "kind": "content",
+     "text": "е"
+    },
+    {
+     "kind": "content",
+     "text": "т"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt hy4flash think then answer w3 s1",
+   "flavor": "hy4flash",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "</t",
+    "hin",
+    "k:o",
+    "pen",
+    "sou",
+    "rce",
+    ">Пр",
+    "иве",
+    "т!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "nou"
+    },
+    {
+     "kind": "reasoning",
+     "text": "gh."
+    },
+    {
+     "kind": "content",
+     "text": "Пр"
+    },
+    {
+     "kind": "content",
+     "text": "иве"
+    },
+    {
+     "kind": "content",
+     "text": "т!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt hy4flash think then answer w8 s1",
+   "flavor": "hy4flash",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user",
+    " greets.",
+    " One wor",
+    "d is eno",
+    "ugh.</th",
+    "ink:open",
+    "source>П",
+    "ривет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user"
+    },
+    {
+     "kind": "reasoning",
+     "text": " greets."
+    },
+    {
+     "kind": "reasoning",
+     "text": " One wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d is eno"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ugh."
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "ривет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt hy4flash think cut off w100000 s1",
+   "flavor": "hy4flash",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is en"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word is en"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt hy4flash think cut off w3 s1",
+   "flavor": "hy4flash",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "n"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt hy4flash thinking off w100000 s1",
+   "flavor": "hy4flash",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Привет!\nSecond line."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Привет!\nSecond line."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt hy4flash thinking off w3 s1",
+   "flavor": "hy4flash",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "При",
+    "вет",
+    "!\nS",
+    "eco",
+    "nd ",
+    "lin",
+    "e."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!\nS"
+    },
+    {
+     "kind": "content",
+     "text": "eco"
+    },
+    {
+     "kind": "content",
+     "text": "nd "
+    },
+    {
+     "kind": "content",
+     "text": "lin"
+    },
+    {
+     "kind": "content",
+     "text": "e."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt hy4flash no tools empty w100000 s1",
+   "flavor": "hy4flash",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    ""
+   ],
+   "events": []
+  },
+  {
+   "kind": "events",
+   "name": "nt inkling2 think then answer w100000 s1",
+   "flavor": "inkling2",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "<|content_thinking|>The user greets. One word is enough.<|end_message|><|content_text|>Привет!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "<|content_thinking|>The user greets. One word is enough."
+    },
+    {
+     "kind": "content",
+     "text": "<|content_text|>Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt inkling2 think then answer w1 s1",
+   "flavor": "inkling2",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "<",
+    "|",
+    "c",
+    "o",
+    "n",
+    "t",
+    "e",
+    "n",
+    "t",
+    "_",
+    "t",
+    "h",
+    "i",
+    "n",
+    "k",
+    "i",
+    "n",
+    "g",
+    "|",
+    ">",
+    "T",
+    "h",
+    "e",
+    " ",
+    "u",
+    "s",
+    "e",
+    "r",
+    " ",
+    "g",
+    "r",
+    "e",
+    "e",
+    "t",
+    "s",
+    ".",
+    " ",
+    "O",
+    "n",
+    "e",
+    " ",
+    "w",
+    "o",
+    "r",
+    "d",
+    " ",
+    "i",
+    "s",
+    " ",
+    "e",
+    "n",
+    "o",
+    "u",
+    "g",
+    "h",
+    ".",
+    "<",
+    "|",
+    "e",
+    "n",
+    "d",
+    "_",
+    "m",
+    "e",
+    "s",
+    "s",
+    "a",
+    "g",
+    "e",
+    "|",
+    ">",
+    "<",
+    "|",
+    "c",
+    "o",
+    "n",
+    "t",
+    "e",
+    "n",
+    "t",
+    "_",
+    "t",
+    "e",
+    "x",
+    "t",
+    "|",
+    ">",
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "<|content_t"
+    },
+    {
+     "kind": "content",
+     "text": "h"
+    },
+    {
+     "kind": "content",
+     "text": "i"
+    },
+    {
+     "kind": "content",
+     "text": "n"
+    },
+    {
+     "kind": "content",
+     "text": "k"
+    },
+    {
+     "kind": "content",
+     "text": "i"
+    },
+    {
+     "kind": "content",
+     "text": "n"
+    },
+    {
+     "kind": "content",
+     "text": "g"
+    },
+    {
+     "kind": "content",
+     "text": "|"
+    },
+    {
+     "kind": "content",
+     "text": ">"
+    },
+    {
+     "kind": "content",
+     "text": "T"
+    },
+    {
+     "kind": "content",
+     "text": "h"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "u"
+    },
+    {
+     "kind": "content",
+     "text": "s"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "r"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "g"
+    },
+    {
+     "kind": "content",
+     "text": "r"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "t"
+    },
+    {
+     "kind": "content",
+     "text": "s"
+    },
+    {
+     "kind": "content",
+     "text": "."
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "O"
+    },
+    {
+     "kind": "content",
+     "text": "n"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "w"
+    },
+    {
+     "kind": "content",
+     "text": "o"
+    },
+    {
+     "kind": "content",
+     "text": "r"
+    },
+    {
+     "kind": "content",
+     "text": "d"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "i"
+    },
+    {
+     "kind": "content",
+     "text": "s"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "n"
+    },
+    {
+     "kind": "content",
+     "text": "o"
+    },
+    {
+     "kind": "content",
+     "text": "u"
+    },
+    {
+     "kind": "content",
+     "text": "g"
+    },
+    {
+     "kind": "content",
+     "text": "h"
+    },
+    {
+     "kind": "content",
+     "text": "."
+    },
+    {
+     "kind": "content",
+     "text": "<|content_t"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "x"
+    },
+    {
+     "kind": "content",
+     "text": "t"
+    },
+    {
+     "kind": "content",
+     "text": "|"
+    },
+    {
+     "kind": "content",
+     "text": ">"
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "р"
+    },
+    {
+     "kind": "content",
+     "text": "и"
+    },
+    {
+     "kind": "content",
+     "text": "в"
+    },
+    {
+     "kind": "content",
+     "text": "е"
+    },
+    {
+     "kind": "content",
+     "text": "т"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt inkling2 think then answer w3 s1",
+   "flavor": "inkling2",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "<|c",
+    "ont",
+    "ent",
+    "_th",
+    "ink",
+    "ing",
+    "|>T",
+    "he ",
+    "use",
+    "r g",
+    "ree",
+    "ts.",
+    " On",
+    "e w",
+    "ord",
+    " is",
+    " en",
+    "oug",
+    "h.<",
+    "|en",
+    "d_m",
+    "ess",
+    "age",
+    "|><",
+    "|co",
+    "nte",
+    "nt_",
+    "tex",
+    "t|>",
+    "При",
+    "вет",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "<|content_th"
+    },
+    {
+     "kind": "content",
+     "text": "ink"
+    },
+    {
+     "kind": "content",
+     "text": "ing"
+    },
+    {
+     "kind": "content",
+     "text": "|>T"
+    },
+    {
+     "kind": "content",
+     "text": "he "
+    },
+    {
+     "kind": "content",
+     "text": "use"
+    },
+    {
+     "kind": "content",
+     "text": "r g"
+    },
+    {
+     "kind": "content",
+     "text": "ree"
+    },
+    {
+     "kind": "content",
+     "text": "ts."
+    },
+    {
+     "kind": "content",
+     "text": " On"
+    },
+    {
+     "kind": "content",
+     "text": "e w"
+    },
+    {
+     "kind": "content",
+     "text": "ord"
+    },
+    {
+     "kind": "content",
+     "text": " is"
+    },
+    {
+     "kind": "content",
+     "text": " en"
+    },
+    {
+     "kind": "content",
+     "text": "oug"
+    },
+    {
+     "kind": "content",
+     "text": "h."
+    },
+    {
+     "kind": "content",
+     "text": "<|content_tex"
+    },
+    {
+     "kind": "content",
+     "text": "t|>"
+    },
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt inkling2 think then answer w8 s1",
+   "flavor": "inkling2",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "<|conten",
+    "t_thinki",
+    "ng|>The ",
+    "user gre",
+    "ets. One",
+    " word is",
+    " enough.",
+    "<|end_me",
+    "ssage|><",
+    "|content",
+    "_text|>П",
+    "ривет!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "<|content_thinki"
+    },
+    {
+     "kind": "content",
+     "text": "ng|>The "
+    },
+    {
+     "kind": "content",
+     "text": "user gre"
+    },
+    {
+     "kind": "content",
+     "text": "ets. One"
+    },
+    {
+     "kind": "content",
+     "text": " word is"
+    },
+    {
+     "kind": "content",
+     "text": " enough."
+    },
+    {
+     "kind": "content",
+     "text": "<|content_text|>П"
+    },
+    {
+     "kind": "content",
+     "text": "ривет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt inkling2 think cut off w100000 s1",
+   "flavor": "inkling2",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "<|content_thinking|>The user greets. One word i"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "<|content_thinking|>The user greets. One word i"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt inkling2 think cut off w3 s1",
+   "flavor": "inkling2",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "<|c",
+    "ont",
+    "ent",
+    "_th",
+    "ink",
+    "ing",
+    "|>T",
+    "he ",
+    "use",
+    "r g",
+    "ree",
+    "ts.",
+    " On",
+    "e w",
+    "ord",
+    " i"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "<|content_th"
+    },
+    {
+     "kind": "content",
+     "text": "ink"
+    },
+    {
+     "kind": "content",
+     "text": "ing"
+    },
+    {
+     "kind": "content",
+     "text": "|>T"
+    },
+    {
+     "kind": "content",
+     "text": "he "
+    },
+    {
+     "kind": "content",
+     "text": "use"
+    },
+    {
+     "kind": "content",
+     "text": "r g"
+    },
+    {
+     "kind": "content",
+     "text": "ree"
+    },
+    {
+     "kind": "content",
+     "text": "ts."
+    },
+    {
+     "kind": "content",
+     "text": " On"
+    },
+    {
+     "kind": "content",
+     "text": "e w"
+    },
+    {
+     "kind": "content",
+     "text": "ord"
+    },
+    {
+     "kind": "content",
+     "text": " i"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt inkling2 thinking off w100000 s1",
+   "flavor": "inkling2",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Привет!\nSecond line."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Привет!\nSecond line."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt inkling2 thinking off w3 s1",
+   "flavor": "inkling2",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "При",
+    "вет",
+    "!\nS",
+    "eco",
+    "nd ",
+    "lin",
+    "e."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!\nS"
+    },
+    {
+     "kind": "content",
+     "text": "eco"
+    },
+    {
+     "kind": "content",
+     "text": "nd "
+    },
+    {
+     "kind": "content",
+     "text": "lin"
+    },
+    {
+     "kind": "content",
+     "text": "e."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt inkling2 no tools empty w100000 s1",
+   "flavor": "inkling2",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    ""
+   ],
+   "events": []
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5 think then answer w100000 s1",
+   "flavor": "mistral5",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.[/THINK]Привет!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The user greets. One word is enough.[/THINK]Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5 think then answer w1 s1",
+   "flavor": "mistral5",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "T",
+    "h",
+    "e",
+    " ",
+    "u",
+    "s",
+    "e",
+    "r",
+    " ",
+    "g",
+    "r",
+    "e",
+    "e",
+    "t",
+    "s",
+    ".",
+    " ",
+    "O",
+    "n",
+    "e",
+    " ",
+    "w",
+    "o",
+    "r",
+    "d",
+    " ",
+    "i",
+    "s",
+    " ",
+    "e",
+    "n",
+    "o",
+    "u",
+    "g",
+    "h",
+    ".",
+    "[",
+    "/",
+    "T",
+    "H",
+    "I",
+    "N",
+    "K",
+    "]",
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "T"
+    },
+    {
+     "kind": "content",
+     "text": "h"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "u"
+    },
+    {
+     "kind": "content",
+     "text": "s"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "r"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "g"
+    },
+    {
+     "kind": "content",
+     "text": "r"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "t"
+    },
+    {
+     "kind": "content",
+     "text": "s"
+    },
+    {
+     "kind": "content",
+     "text": "."
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "O"
+    },
+    {
+     "kind": "content",
+     "text": "n"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "w"
+    },
+    {
+     "kind": "content",
+     "text": "o"
+    },
+    {
+     "kind": "content",
+     "text": "r"
+    },
+    {
+     "kind": "content",
+     "text": "d"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "i"
+    },
+    {
+     "kind": "content",
+     "text": "s"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "n"
+    },
+    {
+     "kind": "content",
+     "text": "o"
+    },
+    {
+     "kind": "content",
+     "text": "u"
+    },
+    {
+     "kind": "content",
+     "text": "g"
+    },
+    {
+     "kind": "content",
+     "text": "h"
+    },
+    {
+     "kind": "content",
+     "text": "."
+    },
+    {
+     "kind": "content",
+     "text": "[/THINK]"
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "р"
+    },
+    {
+     "kind": "content",
+     "text": "и"
+    },
+    {
+     "kind": "content",
+     "text": "в"
+    },
+    {
+     "kind": "content",
+     "text": "е"
+    },
+    {
+     "kind": "content",
+     "text": "т"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5 think then answer w3 s1",
+   "flavor": "mistral5",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "[/T",
+    "HIN",
+    "K]П",
+    "рив",
+    "ет!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The"
+    },
+    {
+     "kind": "content",
+     "text": " us"
+    },
+    {
+     "kind": "content",
+     "text": "er "
+    },
+    {
+     "kind": "content",
+     "text": "gre"
+    },
+    {
+     "kind": "content",
+     "text": "ets"
+    },
+    {
+     "kind": "content",
+     "text": ". O"
+    },
+    {
+     "kind": "content",
+     "text": "ne "
+    },
+    {
+     "kind": "content",
+     "text": "wor"
+    },
+    {
+     "kind": "content",
+     "text": "d i"
+    },
+    {
+     "kind": "content",
+     "text": "s e"
+    },
+    {
+     "kind": "content",
+     "text": "nou"
+    },
+    {
+     "kind": "content",
+     "text": "gh."
+    },
+    {
+     "kind": "content",
+     "text": "[/THINK]П"
+    },
+    {
+     "kind": "content",
+     "text": "рив"
+    },
+    {
+     "kind": "content",
+     "text": "ет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5 think then answer w8 s1",
+   "flavor": "mistral5",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user",
+    " greets.",
+    " One wor",
+    "d is eno",
+    "ugh.[/TH",
+    "INK]Прив",
+    "ет!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The user"
+    },
+    {
+     "kind": "content",
+     "text": " greets."
+    },
+    {
+     "kind": "content",
+     "text": " One wor"
+    },
+    {
+     "kind": "content",
+     "text": "d is eno"
+    },
+    {
+     "kind": "content",
+     "text": "ugh."
+    },
+    {
+     "kind": "content",
+     "text": "[/THINK]Прив"
+    },
+    {
+     "kind": "content",
+     "text": "ет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5 think cut off w100000 s1",
+   "flavor": "mistral5",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The user greets. One word"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5 think cut off w3 s1",
+   "flavor": "mistral5",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The"
+    },
+    {
+     "kind": "content",
+     "text": " us"
+    },
+    {
+     "kind": "content",
+     "text": "er "
+    },
+    {
+     "kind": "content",
+     "text": "gre"
+    },
+    {
+     "kind": "content",
+     "text": "ets"
+    },
+    {
+     "kind": "content",
+     "text": ". O"
+    },
+    {
+     "kind": "content",
+     "text": "ne "
+    },
+    {
+     "kind": "content",
+     "text": "wor"
+    },
+    {
+     "kind": "content",
+     "text": "d"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5 thinking off w100000 s1",
+   "flavor": "mistral5",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Привет!\nSecond line."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Привет!\nSecond line."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5 thinking off w3 s1",
+   "flavor": "mistral5",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "При",
+    "вет",
+    "!\nS",
+    "eco",
+    "nd ",
+    "lin",
+    "e."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!\nS"
+    },
+    {
+     "kind": "content",
+     "text": "eco"
+    },
+    {
+     "kind": "content",
+     "text": "nd "
+    },
+    {
+     "kind": "content",
+     "text": "lin"
+    },
+    {
+     "kind": "content",
+     "text": "e."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5 no tools empty w100000 s1",
+   "flavor": "mistral5",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    ""
+   ],
+   "events": []
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5_marked think then answer w100000 s1",
+   "flavor": "mistral5_marked",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.[/THINK]Привет!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The user greets. One word is enough.[/THINK]Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5_marked think then answer w1 s1",
+   "flavor": "mistral5_marked",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "T",
+    "h",
+    "e",
+    " ",
+    "u",
+    "s",
+    "e",
+    "r",
+    " ",
+    "g",
+    "r",
+    "e",
+    "e",
+    "t",
+    "s",
+    ".",
+    " ",
+    "O",
+    "n",
+    "e",
+    " ",
+    "w",
+    "o",
+    "r",
+    "d",
+    " ",
+    "i",
+    "s",
+    " ",
+    "e",
+    "n",
+    "o",
+    "u",
+    "g",
+    "h",
+    ".",
+    "[",
+    "/",
+    "T",
+    "H",
+    "I",
+    "N",
+    "K",
+    "]",
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "T"
+    },
+    {
+     "kind": "content",
+     "text": "h"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "u"
+    },
+    {
+     "kind": "content",
+     "text": "s"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "r"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "g"
+    },
+    {
+     "kind": "content",
+     "text": "r"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "t"
+    },
+    {
+     "kind": "content",
+     "text": "s"
+    },
+    {
+     "kind": "content",
+     "text": "."
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "O"
+    },
+    {
+     "kind": "content",
+     "text": "n"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "w"
+    },
+    {
+     "kind": "content",
+     "text": "o"
+    },
+    {
+     "kind": "content",
+     "text": "r"
+    },
+    {
+     "kind": "content",
+     "text": "d"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "i"
+    },
+    {
+     "kind": "content",
+     "text": "s"
+    },
+    {
+     "kind": "content",
+     "text": " "
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "n"
+    },
+    {
+     "kind": "content",
+     "text": "o"
+    },
+    {
+     "kind": "content",
+     "text": "u"
+    },
+    {
+     "kind": "content",
+     "text": "g"
+    },
+    {
+     "kind": "content",
+     "text": "h"
+    },
+    {
+     "kind": "content",
+     "text": "."
+    },
+    {
+     "kind": "content",
+     "text": "[/THINK]"
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "р"
+    },
+    {
+     "kind": "content",
+     "text": "и"
+    },
+    {
+     "kind": "content",
+     "text": "в"
+    },
+    {
+     "kind": "content",
+     "text": "е"
+    },
+    {
+     "kind": "content",
+     "text": "т"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5_marked think then answer w3 s1",
+   "flavor": "mistral5_marked",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "[/T",
+    "HIN",
+    "K]П",
+    "рив",
+    "ет!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The"
+    },
+    {
+     "kind": "content",
+     "text": " us"
+    },
+    {
+     "kind": "content",
+     "text": "er "
+    },
+    {
+     "kind": "content",
+     "text": "gre"
+    },
+    {
+     "kind": "content",
+     "text": "ets"
+    },
+    {
+     "kind": "content",
+     "text": ". O"
+    },
+    {
+     "kind": "content",
+     "text": "ne "
+    },
+    {
+     "kind": "content",
+     "text": "wor"
+    },
+    {
+     "kind": "content",
+     "text": "d i"
+    },
+    {
+     "kind": "content",
+     "text": "s e"
+    },
+    {
+     "kind": "content",
+     "text": "nou"
+    },
+    {
+     "kind": "content",
+     "text": "gh."
+    },
+    {
+     "kind": "content",
+     "text": "[/THINK]П"
+    },
+    {
+     "kind": "content",
+     "text": "рив"
+    },
+    {
+     "kind": "content",
+     "text": "ет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5_marked think then answer w8 s1",
+   "flavor": "mistral5_marked",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user",
+    " greets.",
+    " One wor",
+    "d is eno",
+    "ugh.[/TH",
+    "INK]Прив",
+    "ет!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The user"
+    },
+    {
+     "kind": "content",
+     "text": " greets."
+    },
+    {
+     "kind": "content",
+     "text": " One wor"
+    },
+    {
+     "kind": "content",
+     "text": "d is eno"
+    },
+    {
+     "kind": "content",
+     "text": "ugh."
+    },
+    {
+     "kind": "content",
+     "text": "[/THINK]Прив"
+    },
+    {
+     "kind": "content",
+     "text": "ет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5_marked think cut off w100000 s1",
+   "flavor": "mistral5_marked",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The user greets. One word"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5_marked think cut off w3 s1",
+   "flavor": "mistral5_marked",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The"
+    },
+    {
+     "kind": "content",
+     "text": " us"
+    },
+    {
+     "kind": "content",
+     "text": "er "
+    },
+    {
+     "kind": "content",
+     "text": "gre"
+    },
+    {
+     "kind": "content",
+     "text": "ets"
+    },
+    {
+     "kind": "content",
+     "text": ". O"
+    },
+    {
+     "kind": "content",
+     "text": "ne "
+    },
+    {
+     "kind": "content",
+     "text": "wor"
+    },
+    {
+     "kind": "content",
+     "text": "d"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5_marked thinking off w100000 s1",
+   "flavor": "mistral5_marked",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Привет!\nSecond line."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Привет!\nSecond line."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5_marked thinking off w3 s1",
+   "flavor": "mistral5_marked",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "При",
+    "вет",
+    "!\nS",
+    "eco",
+    "nd ",
+    "lin",
+    "e."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!\nS"
+    },
+    {
+     "kind": "content",
+     "text": "eco"
+    },
+    {
+     "kind": "content",
+     "text": "nd "
+    },
+    {
+     "kind": "content",
+     "text": "lin"
+    },
+    {
+     "kind": "content",
+     "text": "e."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt mistral5_marked no tools empty w100000 s1",
+   "flavor": "mistral5_marked",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    ""
+   ],
+   "events": []
+  },
+  {
+   "kind": "events",
+   "name": "nt museglimmer think then answer w100000 s1",
+   "flavor": "museglimmer",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.󲘄󲘂assistant󲘃Привет!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt museglimmer think then answer w1 s1",
+   "flavor": "museglimmer",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "T",
+    "h",
+    "e",
+    " ",
+    "u",
+    "s",
+    "e",
+    "r",
+    " ",
+    "g",
+    "r",
+    "e",
+    "e",
+    "t",
+    "s",
+    ".",
+    " ",
+    "O",
+    "n",
+    "e",
+    " ",
+    "w",
+    "o",
+    "r",
+    "d",
+    " ",
+    "i",
+    "s",
+    " ",
+    "e",
+    "n",
+    "o",
+    "u",
+    "g",
+    "h",
+    ".",
+    "󲘄",
+    "󲘂",
+    "a",
+    "s",
+    "s",
+    "i",
+    "s",
+    "t",
+    "a",
+    "n",
+    "t",
+    "󲘃",
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The user greets. One word is enough."
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "р"
+    },
+    {
+     "kind": "content",
+     "text": "и"
+    },
+    {
+     "kind": "content",
+     "text": "в"
+    },
+    {
+     "kind": "content",
+     "text": "е"
+    },
+    {
+     "kind": "content",
+     "text": "т"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt museglimmer think then answer w3 s1",
+   "flavor": "museglimmer",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "󲘄󲘂a",
+    "ssi",
+    "sta",
+    "nt󲘃",
+    "При",
+    "вет",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The user greets. One word is enough."
+    },
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt museglimmer think then answer w8 s1",
+   "flavor": "museglimmer",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user",
+    " greets.",
+    " One wor",
+    "d is eno",
+    "ugh.󲘄󲘂as",
+    "sistant󲘃",
+    "Привет!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The user greets. One word is enough."
+    },
+    {
+     "kind": "content",
+     "text": "Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt museglimmer think cut off w100000 s1",
+   "flavor": "museglimmer",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.<|e"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The user greets. One word is enough.<|e"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt museglimmer think cut off w3 s1",
+   "flavor": "museglimmer",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": true,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "<|e"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "The user greets. One word is enough.<|e"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt museglimmer thinking off w100000 s1",
+   "flavor": "museglimmer",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Привет!\nSecond line."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Привет!\nSecond line."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt museglimmer thinking off w3 s1",
+   "flavor": "museglimmer",
+   "thinking": false,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "При",
+    "вет",
+    "!\nS",
+    "eco",
+    "nd ",
+    "lin",
+    "e."
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Привет!\nSecond line."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt museglimmer no tools empty w100000 s1",
+   "flavor": "museglimmer",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    ""
+   ],
+   "events": []
+  },
+  {
+   "kind": "events",
+   "name": "nt text opener in answer w100000 s1",
+   "flavor": "text",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.\n</think>\n\n<tool_call>\n<function=f>\n</function>\n</tool_call>"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word is enough.\n"
+    },
+    {
+     "kind": "tool_start",
+     "call": {
+      "id": "call_1",
+      "name": "f",
+      "arguments": {}
+     }
+    },
+    {
+     "kind": "tool_args",
+     "text": "{",
+     "call": {
+      "id": "call_1",
+      "name": "f",
+      "arguments": {}
+     }
+    },
+    {
+     "kind": "tool_args",
+     "text": "}",
+     "call": {
+      "id": "call_1",
+      "name": "f",
+      "arguments": {}
+     }
+    },
+    {
+     "kind": "tool_call",
+     "call": {
+      "id": "call_1",
+      "name": "f",
+      "arguments": {}
+     }
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt text opener in answer w3 s1",
+   "flavor": "text",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "\n</",
+    "thi",
+    "nk>",
+    "\n\n<",
+    "too",
+    "l_c",
+    "all",
+    ">\n<",
+    "fun",
+    "cti",
+    "on=",
+    "f>\n",
+    "</f",
+    "unc",
+    "tio",
+    "n>\n",
+    "</t",
+    "ool",
+    "_ca",
+    "ll>"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "nou"
+    },
+    {
+     "kind": "reasoning",
+     "text": "gh."
+    },
+    {
+     "kind": "reasoning",
+     "text": "\n"
+    },
+    {
+     "kind": "tool_start",
+     "call": {
+      "id": "call_1",
+      "name": "f",
+      "arguments": {}
+     }
+    },
+    {
+     "kind": "tool_args",
+     "text": "{",
+     "call": {
+      "id": "call_1",
+      "name": "f",
+      "arguments": {}
+     }
+    },
+    {
+     "kind": "tool_args",
+     "text": "}",
+     "call": {
+      "id": "call_1",
+      "name": "f",
+      "arguments": {}
+     }
+    },
+    {
+     "kind": "tool_call",
+     "call": {
+      "id": "call_1",
+      "name": "f",
+      "arguments": {}
+     }
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt id opener in answer w100000 s1",
+   "flavor": "id",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.\n󰸂\n\n󰸈\n<function=f>\n</function>\n󰸇"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word is enough.\n"
+    },
+    {
+     "kind": "content",
+     "text": "\n\n<tool_call>\n<function=f>\n</function>\n</tool_call>"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt id opener in answer w3 s1",
+   "flavor": "id",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "\n󰸂\n",
+    "\n󰸈\n",
+    "<fu",
+    "nct",
+    "ion",
+    "=f>",
+    "\n</",
+    "fun",
+    "cti",
+    "on>",
+    "\n󰸇"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "nou"
+    },
+    {
+     "kind": "reasoning",
+     "text": "gh."
+    },
+    {
+     "kind": "reasoning",
+     "text": "\n"
+    },
+    {
+     "kind": "content",
+     "text": "\n"
+    },
+    {
+     "kind": "content",
+     "text": "\n<tool_call>\n"
+    },
+    {
+     "kind": "content",
+     "text": "<fu"
+    },
+    {
+     "kind": "content",
+     "text": "nct"
+    },
+    {
+     "kind": "content",
+     "text": "ion"
+    },
+    {
+     "kind": "content",
+     "text": "=f>"
+    },
+    {
+     "kind": "content",
+     "text": "\n</"
+    },
+    {
+     "kind": "content",
+     "text": "fun"
+    },
+    {
+     "kind": "content",
+     "text": "cti"
+    },
+    {
+     "kind": "content",
+     "text": "on>"
+    },
+    {
+     "kind": "content",
+     "text": "\n</tool_call>"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 opener in answer w100000 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.<channel|><|tool_call>call:f{}<tool_call|>"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word is enough."
+    },
+    {
+     "kind": "content",
+     "text": "<|tool_call>call:f{}<tool_call|>"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 opener in answer w3 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "<ch",
+    "ann",
+    "el|",
+    "><|",
+    "too",
+    "l_c",
+    "all",
+    ">ca",
+    "ll:",
+    "f{}",
+    "<to",
+    "ol_",
+    "cal",
+    "l|>"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "nou"
+    },
+    {
+     "kind": "reasoning",
+     "text": "gh."
+    },
+    {
+     "kind": "content",
+     "text": "<|too"
+    },
+    {
+     "kind": "content",
+     "text": "l_c"
+    },
+    {
+     "kind": "content",
+     "text": "all"
+    },
+    {
+     "kind": "content",
+     "text": ">ca"
+    },
+    {
+     "kind": "content",
+     "text": "ll:"
+    },
+    {
+     "kind": "content",
+     "text": "f{}"
+    },
+    {
+     "kind": "content",
+     "text": "<to"
+    },
+    {
+     "kind": "content",
+     "text": "ol_"
+    },
+    {
+     "kind": "content",
+     "text": "cal"
+    },
+    {
+     "kind": "content",
+     "text": "l|>"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 opener in thought w100000 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.<|tool_call>call:f{}<tool_call|><channel|>Привет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word is enough.<|tool_call>call:f{}<tool_call|>"
+    },
+    {
+     "kind": "content",
+     "text": "Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 opener in thought w3 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "<|t",
+    "ool",
+    "_ca",
+    "ll>",
+    "cal",
+    "l:f",
+    "{}<",
+    "too",
+    "l_c",
+    "all",
+    "|><",
+    "cha",
+    "nne",
+    "l|>",
+    "При",
+    "вет",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "nou"
+    },
+    {
+     "kind": "reasoning",
+     "text": "gh."
+    },
+    {
+     "kind": "reasoning",
+     "text": "<|t"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ool"
+    },
+    {
+     "kind": "reasoning",
+     "text": "_ca"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ll>"
+    },
+    {
+     "kind": "reasoning",
+     "text": "cal"
+    },
+    {
+     "kind": "reasoning",
+     "text": "l:f"
+    },
+    {
+     "kind": "reasoning",
+     "text": "{}"
+    },
+    {
+     "kind": "reasoning",
+     "text": "<too"
+    },
+    {
+     "kind": "reasoning",
+     "text": "l_c"
+    },
+    {
+     "kind": "reasoning",
+     "text": "all"
+    },
+    {
+     "kind": "reasoning",
+     "text": "|>"
+    },
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 header written by the prompt w100000 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Thought of it.<channel|>Привет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "Thought of it."
+    },
+    {
+     "kind": "content",
+     "text": "Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 header written by the prompt w1 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "T",
+    "h",
+    "o",
+    "u",
+    "g",
+    "h",
+    "t",
+    " ",
+    "o",
+    "f",
+    " ",
+    "i",
+    "t",
+    ".",
+    "<",
+    "c",
+    "h",
+    "a",
+    "n",
+    "n",
+    "e",
+    "l",
+    "|",
+    ">",
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "T"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "f"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "р"
+    },
+    {
+     "kind": "content",
+     "text": "и"
+    },
+    {
+     "kind": "content",
+     "text": "в"
+    },
+    {
+     "kind": "content",
+     "text": "е"
+    },
+    {
+     "kind": "content",
+     "text": "т"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 header written by the prompt w3 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Tho",
+    "ugh",
+    "t o",
+    "f i",
+    "t.<",
+    "cha",
+    "nne",
+    "l|>",
+    "При",
+    "вет",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "Tho"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ugh"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "f i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t."
+    },
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 header written by the prompt w8 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Thought ",
+    "of it.<c",
+    "hannel|>",
+    "Привет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "Thought "
+    },
+    {
+     "kind": "reasoning",
+     "text": "of it."
+    },
+    {
+     "kind": "content",
+     "text": "Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 header in the reply w100000 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "<|channel>thought\nThought of it.<channel|>Привет!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "Thought of it."
+    },
+    {
+     "kind": "content",
+     "text": "Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 header in the reply w1 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "<",
+    "|",
+    "c",
+    "h",
+    "a",
+    "n",
+    "n",
+    "e",
+    "l",
+    ">",
+    "t",
+    "h",
+    "o",
+    "u",
+    "g",
+    "h",
+    "t",
+    "\n",
+    "T",
+    "h",
+    "o",
+    "u",
+    "g",
+    "h",
+    "t",
+    " ",
+    "o",
+    "f",
+    " ",
+    "i",
+    "t",
+    ".",
+    "<",
+    "c",
+    "h",
+    "a",
+    "n",
+    "n",
+    "e",
+    "l",
+    "|",
+    ">",
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "T"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "f"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "р"
+    },
+    {
+     "kind": "content",
+     "text": "и"
+    },
+    {
+     "kind": "content",
+     "text": "в"
+    },
+    {
+     "kind": "content",
+     "text": "е"
+    },
+    {
+     "kind": "content",
+     "text": "т"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 header in the reply w3 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "<|c",
+    "han",
+    "nel",
+    ">th",
+    "oug",
+    "ht\n",
+    "Tho",
+    "ugh",
+    "t o",
+    "f i",
+    "t.<",
+    "cha",
+    "nne",
+    "l|>",
+    "При",
+    "вет",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "Tho"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ugh"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "f i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t."
+    },
+    {
+     "kind": "content",
+     "text": "При"
+    },
+    {
+     "kind": "content",
+     "text": "вет"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 header in the reply w8 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "<|channe",
+    "l>though",
+    "t\nThough",
+    "t of it.",
+    "<channel",
+    "|>Привет",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "Though"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t of it."
+    },
+    {
+     "kind": "content",
+     "text": "Привет"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 empty thought w100000 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "<|channel>thought\n<channel|>Привет!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Привет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 empty thought w1 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "<",
+    "|",
+    "c",
+    "h",
+    "a",
+    "n",
+    "n",
+    "e",
+    "l",
+    ">",
+    "t",
+    "h",
+    "o",
+    "u",
+    "g",
+    "h",
+    "t",
+    "\n",
+    "<",
+    "c",
+    "h",
+    "a",
+    "n",
+    "n",
+    "e",
+    "l",
+    "|",
+    ">",
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "П"
+    },
+    {
+     "kind": "content",
+     "text": "р"
+    },
+    {
+     "kind": "content",
+     "text": "и"
+    },
+    {
+     "kind": "content",
+     "text": "в"
+    },
+    {
+     "kind": "content",
+     "text": "е"
+    },
+    {
+     "kind": "content",
+     "text": "т"
+    },
+    {
+     "kind": "content",
+     "text": "!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 empty thought w3 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "<|c",
+    "han",
+    "nel",
+    ">th",
+    "oug",
+    "ht\n",
+    "<ch",
+    "ann",
+    "el|",
+    ">Пр",
+    "иве",
+    "т!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Пр"
+    },
+    {
+     "kind": "content",
+     "text": "иве"
+    },
+    {
+     "kind": "content",
+     "text": "т!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 empty thought w8 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "<|channe",
+    "l>though",
+    "t\n<chann",
+    "el|>Прив",
+    "ет!"
+   ],
+   "events": [
+    {
+     "kind": "content",
+     "text": "Прив"
+    },
+    {
+     "kind": "content",
+     "text": "ет!"
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 answer without thought w100000 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Привет! и точка."
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "Привет! и точка."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 answer without thought w1 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "П",
+    "р",
+    "и",
+    "в",
+    "е",
+    "т",
+    "!",
+    " ",
+    "и",
+    " ",
+    "т",
+    "о",
+    "ч",
+    "к",
+    "а",
+    "."
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "П"
+    },
+    {
+     "kind": "reasoning",
+     "text": "р"
+    },
+    {
+     "kind": "reasoning",
+     "text": "и"
+    },
+    {
+     "kind": "reasoning",
+     "text": "в"
+    },
+    {
+     "kind": "reasoning",
+     "text": "е"
+    },
+    {
+     "kind": "reasoning",
+     "text": "т"
+    },
+    {
+     "kind": "reasoning",
+     "text": "!"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "и"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "т"
+    },
+    {
+     "kind": "reasoning",
+     "text": "о"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ч"
+    },
+    {
+     "kind": "reasoning",
+     "text": "к"
+    },
+    {
+     "kind": "reasoning",
+     "text": "а"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 answer without thought w3 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "При",
+    "вет",
+    "! и",
+    " то",
+    "чка",
+    "."
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "При"
+    },
+    {
+     "kind": "reasoning",
+     "text": "вет"
+    },
+    {
+     "kind": "reasoning",
+     "text": "! и"
+    },
+    {
+     "kind": "reasoning",
+     "text": " то"
+    },
+    {
+     "kind": "reasoning",
+     "text": "чка"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 answer without thought w8 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "Привет! ",
+    "и точка."
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "Привет! "
+    },
+    {
+     "kind": "reasoning",
+     "text": "и точка."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 second channel w100000 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user greets. One word is enough.<channel|>First.<|channel>thought\nMore thought.<channel|>Second."
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user greets. One word is enough."
+    },
+    {
+     "kind": "content",
+     "text": "First."
+    },
+    {
+     "kind": "reasoning",
+     "text": "More thought."
+    },
+    {
+     "kind": "content",
+     "text": "Second."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 second channel w1 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "T",
+    "h",
+    "e",
+    " ",
+    "u",
+    "s",
+    "e",
+    "r",
+    " ",
+    "g",
+    "r",
+    "e",
+    "e",
+    "t",
+    "s",
+    ".",
+    " ",
+    "O",
+    "n",
+    "e",
+    " ",
+    "w",
+    "o",
+    "r",
+    "d",
+    " ",
+    "i",
+    "s",
+    " ",
+    "e",
+    "n",
+    "o",
+    "u",
+    "g",
+    "h",
+    ".",
+    "<",
+    "c",
+    "h",
+    "a",
+    "n",
+    "n",
+    "e",
+    "l",
+    "|",
+    ">",
+    "F",
+    "i",
+    "r",
+    "s",
+    "t",
+    ".",
+    "<",
+    "|",
+    "c",
+    "h",
+    "a",
+    "n",
+    "n",
+    "e",
+    "l",
+    ">",
+    "t",
+    "h",
+    "o",
+    "u",
+    "g",
+    "h",
+    "t",
+    "\n",
+    "M",
+    "o",
+    "r",
+    "e",
+    " ",
+    "t",
+    "h",
+    "o",
+    "u",
+    "g",
+    "h",
+    "t",
+    ".",
+    "<",
+    "c",
+    "h",
+    "a",
+    "n",
+    "n",
+    "e",
+    "l",
+    "|",
+    ">",
+    "S",
+    "e",
+    "c",
+    "o",
+    "n",
+    "d",
+    "."
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "T"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "w"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "n"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "content",
+     "text": "F"
+    },
+    {
+     "kind": "content",
+     "text": "i"
+    },
+    {
+     "kind": "content",
+     "text": "r"
+    },
+    {
+     "kind": "content",
+     "text": "s"
+    },
+    {
+     "kind": "content",
+     "text": "t"
+    },
+    {
+     "kind": "content",
+     "text": "."
+    },
+    {
+     "kind": "reasoning",
+     "text": "M"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "r"
+    },
+    {
+     "kind": "reasoning",
+     "text": "e"
+    },
+    {
+     "kind": "reasoning",
+     "text": " "
+    },
+    {
+     "kind": "reasoning",
+     "text": "t"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "o"
+    },
+    {
+     "kind": "reasoning",
+     "text": "u"
+    },
+    {
+     "kind": "reasoning",
+     "text": "g"
+    },
+    {
+     "kind": "reasoning",
+     "text": "h"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t"
+    },
+    {
+     "kind": "reasoning",
+     "text": "."
+    },
+    {
+     "kind": "content",
+     "text": "S"
+    },
+    {
+     "kind": "content",
+     "text": "e"
+    },
+    {
+     "kind": "content",
+     "text": "c"
+    },
+    {
+     "kind": "content",
+     "text": "o"
+    },
+    {
+     "kind": "content",
+     "text": "n"
+    },
+    {
+     "kind": "content",
+     "text": "d"
+    },
+    {
+     "kind": "content",
+     "text": "."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 second channel w3 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The",
+    " us",
+    "er ",
+    "gre",
+    "ets",
+    ". O",
+    "ne ",
+    "wor",
+    "d i",
+    "s e",
+    "nou",
+    "gh.",
+    "<ch",
+    "ann",
+    "el|",
+    ">Fi",
+    "rst",
+    ".<|",
+    "cha",
+    "nne",
+    "l>t",
+    "hou",
+    "ght",
+    "\nMo",
+    "re ",
+    "tho",
+    "ugh",
+    "t.<",
+    "cha",
+    "nne",
+    "l|>",
+    "Sec",
+    "ond",
+    "."
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The"
+    },
+    {
+     "kind": "reasoning",
+     "text": " us"
+    },
+    {
+     "kind": "reasoning",
+     "text": "er "
+    },
+    {
+     "kind": "reasoning",
+     "text": "gre"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ets"
+    },
+    {
+     "kind": "reasoning",
+     "text": ". O"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ne "
+    },
+    {
+     "kind": "reasoning",
+     "text": "wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d i"
+    },
+    {
+     "kind": "reasoning",
+     "text": "s e"
+    },
+    {
+     "kind": "reasoning",
+     "text": "nou"
+    },
+    {
+     "kind": "reasoning",
+     "text": "gh."
+    },
+    {
+     "kind": "content",
+     "text": "Fi"
+    },
+    {
+     "kind": "content",
+     "text": "rst"
+    },
+    {
+     "kind": "content",
+     "text": "."
+    },
+    {
+     "kind": "reasoning",
+     "text": "Mo"
+    },
+    {
+     "kind": "reasoning",
+     "text": "re "
+    },
+    {
+     "kind": "reasoning",
+     "text": "tho"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ugh"
+    },
+    {
+     "kind": "reasoning",
+     "text": "t."
+    },
+    {
+     "kind": "content",
+     "text": "Sec"
+    },
+    {
+     "kind": "content",
+     "text": "ond"
+    },
+    {
+     "kind": "content",
+     "text": "."
+    }
+   ]
+  },
+  {
+   "kind": "events",
+   "name": "nt gemma4 second channel w8 s1",
+   "flavor": "gemma4",
+   "thinking": true,
+   "tools": null,
+   "stream_tools": true,
+   "capped": false,
+   "reply_opens_think": false,
+   "feeds": [
+    "The user",
+    " greets.",
+    " One wor",
+    "d is eno",
+    "ugh.<cha",
+    "nnel|>Fi",
+    "rst.<|ch",
+    "annel>th",
+    "ought\nMo",
+    "re thoug",
+    "ht.<chan",
+    "nel|>Sec",
+    "ond."
+   ],
+   "events": [
+    {
+     "kind": "reasoning",
+     "text": "The user"
+    },
+    {
+     "kind": "reasoning",
+     "text": " greets."
+    },
+    {
+     "kind": "reasoning",
+     "text": " One wor"
+    },
+    {
+     "kind": "reasoning",
+     "text": "d is eno"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ugh."
+    },
+    {
+     "kind": "content",
+     "text": "Fi"
+    },
+    {
+     "kind": "content",
+     "text": "rst."
+    },
+    {
+     "kind": "reasoning",
+     "text": "Mo"
+    },
+    {
+     "kind": "reasoning",
+     "text": "re thoug"
+    },
+    {
+     "kind": "reasoning",
+     "text": "ht."
+    },
+    {
+     "kind": "content",
+     "text": "Sec"
+    },
+    {
+     "kind": "content",
+     "text": "ond."
+    }
+   ]
   }
  ]
 }

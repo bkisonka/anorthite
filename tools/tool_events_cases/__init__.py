@@ -3,7 +3,7 @@ from tool_events_cases import core
 
 SECTIONS = [core.add]
 
-for _name in ("gemma4", "deepseek41", "hy4flash", "inkling2", "mistral5", "museglimmer"):
+for _name in ("gemma4", "deepseek41", "hy4flash", "inkling2", "mistral5", "museglimmer", "notools"):
     try:
         SECTIONS.append(getattr(__import__(f"tool_events_cases.{_name}", fromlist=["add"]), "add"))
     except ImportError:
