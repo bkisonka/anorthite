@@ -71,10 +71,20 @@ inline ToolFlavor resolve_tool_flavor(std::string_view proto, std::string_view p
 /// included) and its decoded text; the by-id flavors feed the Detokenizer's mark for a marked control token
 /// (the same characters written as ordinary text stay text), everything else feeds the decoded text through
 /// the incomplete-UTF-8 tail (only whole sequences reach the parser, so the frames carry whole sequences).
+/// `state`, `buf_empty` and `pending_empty` are what the oracle's run reads to time a forced call's opening
+/// (service.py: `parser.state`, `not parser.buf`, `not detok.pending()`); `fed` is the last text the parser
+/// was given - a mark, or the token's whole characters (the run's `tail`).
 struct ReplyParser {
     virtual ~ReplyParser() = default;
     virtual std::vector<Event> feed_token(bool special, std::string_view literal, std::string_view piece) = 0;
     virtual std::vector<Event> finish(bool capped) = 0;
+    virtual std::string state() const = 0;
+    virtual bool buf_empty() = 0;
+    virtual bool pending_empty() const = 0;
+    /// A dialect of messages: what finishes a header the model left open before a forced call's recipient
+    /// (Muse-Glimmer's message_prefix); "" elsewhere.
+    virtual std::string message_prefix() const = 0;
+    std::string fed;
 };
 
 template <class P>
@@ -86,19 +96,33 @@ struct ReplyParserImpl : ReplyParser {
     ReplyParserImpl(std::map<std::string, std::string, std::less<>> m, bool thinking, const Json* tools)
         : parser(thinking, tools, true), marks(std::move(m)) {}
 
+    std::string state() const override { return parser.state; }
+    bool buf_empty() override {
+        if constexpr (requires { parser.buf().empty(); }) return parser.buf().empty();   // OutputParser: its view
+        else return parser.buf.empty();
+    }
+    bool pending_empty() const override { return pending.empty(); }
+    std::string message_prefix() const override {
+        if constexpr (requires { parser.message_prefix(); }) return parser.message_prefix();
+        else return "";
+    }
+
     std::vector<Event> drain_pending() {
         pending += "";   // (no-op; keeps the shape readable)
         const size_t take = complete_utf8_prefix(pending);
         if (!take) return {};
         const std::string part = pending.substr(0, take);
         pending.erase(0, take);
+        fed += part;
         return parser.feed(part);
     }
 
     std::vector<Event> feed_token(bool special, std::string_view literal, std::string_view piece) override {
         (void) special;
+        fed.clear();
         if (!marks.empty()) {
             if (const auto it = marks.find(literal); it != marks.end()) {
+                fed = it->second;
                 std::vector<Event> out = drain_pending();
                 std::vector<Event> more = parser.feed(it->second);
                 out.insert(out.end(), more.begin(), more.end());

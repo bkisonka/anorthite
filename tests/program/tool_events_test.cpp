@@ -4,6 +4,7 @@
 // as JSON objects, so only their content must agree). The fixture is regenerated from the oracle by
 // tools/tool_events_golden.py.
 #include "program/serve/deepseek41_parser.hpp"
+#include "program/serve/forced_call.hpp"
 #include "program/serve/gemma4_parser.hpp"
 #include "program/serve/hy4flash_parser.hpp"
 #include "program/serve/inkling2_parser.hpp"
@@ -30,6 +31,21 @@ int g_checks = 0;
 int g_skipped = 0;
 
 bool events_equal(const nlohmann::ordered_json& want, const std::vector<tcall::Event>& got, const char* label);
+
+/// The fixture's dialect names of a forced call as the port's reply flavors.
+tcall::ToolFlavor forced_flavor(const std::string& name) {
+    using F = tcall::ToolFlavor;
+    if (name == "qwen35") return F::Qwen35;
+    if (name == "qwen4") return F::Qwen4;
+    if (name == "gemma4") return F::Gemma4;
+    if (name == "deepseek41") return F::Deepseek41;
+    if (name == "hy4flash") return F::Hy4flash;
+    if (name == "inkling2") return F::Inkling2;
+    if (name == "mistral5") return F::Mistral5;
+    if (name == "museglimmer") return F::Muse;
+    if (name == "base") return F::None;
+    throw std::runtime_error("unknown forced-call dialect " + name);
+}
 
 /// Every flavor's parser behind one interface (the dialects are standalone, like the oracle's classes).
 struct AnyParser {
@@ -173,12 +189,38 @@ void run_primitive(const nlohmann::ordered_json& c) {
             if (kind != want.at(0).get<std::string>() || name != want_name) why = "value";
         } else if (fn == "forced_call") {
             const auto tools = args.at(1).is_null() ? nullptr : &args.at(1);
-            const auto [offered, opening] = tcall::forced_call(args.at(0), tools);
+            // a third argument names the dialect whose opening the call takes (the oracle dialects' forced_opening)
+            const tcall::ForcedDialect fd = args.size() > 2 ? tcall::forced_dialect_of(forced_flavor(args.at(2).get<std::string>()))
+                                                            : tcall::ForcedDialect{};
+            const auto [offered, opening] = tcall::forced_call(args.at(0), tools, &fd.opening);
             const auto& want = c.at("expect");
             const bool want_null = want.at(0).is_null();
             if (want_null != (offered == nullptr)) why = "tools";
             else if (!want_null && !(want.at(0) == *offered)) why = "tools";
             else if (opening != (want.at(1).is_null() ? "" : want.at(1).get<std::string>())) why = "opening";
+        } else if (fn == "forced_open_point") {   // [dialect, state before, state after, a tag is held, a character waits]
+            const tcall::ForcedDialect fd = tcall::forced_dialect_of(forced_flavor(args.at(0).get<std::string>()));
+            if (tcall::forced_open_point(fd, args.at(1).get<std::string>(), args.at(2).get<std::string>(),
+                                         !args.at(3).get<bool>(), !args.at(4).get<bool>()) != c.at("expect").get<bool>())
+                why = "value";
+        } else if (fn == "forced_open_at_end") {   // [dialect, state, a tag is held, a character waits]
+            const tcall::ForcedDialect fd = tcall::forced_dialect_of(forced_flavor(args.at(0).get<std::string>()));
+            if (tcall::forced_open_at_end(fd, args.at(1).get<std::string>(), !args.at(2).get<bool>(),
+                                          !args.at(3).get<bool>()) != c.at("expect").get<bool>())
+                why = "value";
+        } else if (fn == "forced_continuation") {   // [dialect, state, buf, header prefix, tail, opening, ended inside the thinking]
+            const tcall::ForcedDialect fd = tcall::forced_dialect_of(forced_flavor(args.at(0).get<std::string>()));
+            // what finishes a header the model left open is the Muse-Glimmer parser's own answer (message_prefix)
+            tcall::GlimmerParser glimmer;
+            glimmer.buf = args.at(2).get<std::string>();
+            glimmer.header_prefix = args.at(3).get<std::string>();
+            const tcall::ForcedContinuation k = tcall::forced_continuation(
+                fd, args.at(6).get<bool>(), args.at(1).get<std::string>(), glimmer.message_prefix(),
+                args.at(4).get<std::string>(), args.at(5).get<std::string>());
+            nlohmann::ordered_json parts = nlohmann::ordered_json::array();
+            for (const std::string& part : k.parts) parts.push_back(part);
+            const auto& want = c.at("expect");   // [the pieces, how many close what was open, the opening left, the stop]
+            if (!(parts == want.at(0)) || (long long) k.close_parts != want.at(1).get<long long>()) why = "value";
         } else if (fn == "hold_back") {
             std::vector<std::string> tags;
             for (const auto& t : args.at(1)) tags.push_back(t.get<std::string>());
@@ -226,6 +268,14 @@ void run_primitive(const nlohmann::ordered_json& c) {
         if (!error) {
             std::fprintf(stderr, "%s: the port raises (%s), the oracle holds a value\n", label.c_str(), e.what());
             ++g_failures;
+        } else if (c.contains("error_text")) {   // the refusal word for word (a case the oracle raises no ValueError for carries "")
+            const std::string want = c.at("error_text").get<std::string>();
+            ++g_checks;
+            if (!want.empty() && want != e.what()) {
+                std::fprintf(stderr, "%s: the port refuses with `%s`, the oracle with `%s`\n", label.c_str(), e.what(),
+                             want.c_str());
+                ++g_failures;
+            }
         }
     }
 }

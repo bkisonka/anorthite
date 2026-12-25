@@ -395,9 +395,11 @@ set_tests_properties(tool_args_render_test PROPERTIES TIMEOUT 60)
 # Gemma-4 style result tying, then the template - the fixture holds the oracle's prompts and
 # refusals (serve/ of the fork); the default template in both tool shapes and a synthetic
 # Gemma-4 patterned template (CPU only)
+# (basalt fork, tool_choice: the fixture's tool_choice section runs the MSG reader's apply_tool_choice - the
+# reply parsers' header carries it, so the test takes the tool_events_test include paths and the grammar library)
 add_executable(render_openai_golden_test tests/program/render_openai_golden_test.cpp)
-target_include_directories(render_openai_golden_test PRIVATE src src/program vendor/minja/include vendor/minja)
-target_link_libraries(render_openai_golden_test PRIVATE warnings)
+target_include_directories(render_openai_golden_test PRIVATE src src/program src/program/grammar include vendor/minja/include vendor/minja)
+target_link_libraries(render_openai_golden_test PRIVATE warnings grammar)
 basalt_cpu_test(NAME render_openai_golden_test COMMAND render_openai_golden_test
                 "${CMAKE_CURRENT_SOURCE_DIR}/serve/chat_template.jinja"
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/program/render_openai_fixture.json")

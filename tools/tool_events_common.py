@@ -184,13 +184,75 @@ class Add:
                            "feeds": list(feeds), "events": events_json(evs)})
 
 
+FORCED_DIALECT_NAMES = ("base", "qwen35", "qwen4", "gemma4", "deepseek41", "hy4flash", "inkling2", "mistral5", "museglimmer")
+
+
+def forced_dialect(name):
+    """The oracle dialect a forced-call primitive names ('base': the plain chat-template one, no rules of its own).
+    The port maps the same names to its reply flavors (tests/program/tool_events_test.cpp)."""
+    from serve.models import Dialect
+    from serve.models.deepseek41 import DeepSeek41
+    from serve.models.gemma4 import Gemma4
+    from serve.models.hy4flash import Hy4Flash
+    from serve.models.inkling2 import Inkling2
+    from serve.models.mistral5 import Mistral5
+    from serve.models.museglimmer import MuseGlimmer
+    from serve.models.qwen import Qwen
+    from serve.models.qwen4 import Qwen4
+    return {"base": Dialect(), "qwen35": Qwen(), "qwen4": Qwen4(), "gemma4": Gemma4(), "deepseek41": DeepSeek41(),
+            "hy4flash": Hy4Flash(), "inkling2": Inkling2(), "mistral5": Mistral5(),
+            "museglimmer": MuseGlimmer()}[name]
+
+
+class _PieceTokenizer:
+    """Every text piece is one "token": the oracle's continuation comes back as the pieces it encodes one by one."""
+
+    def encode(self, text, parse_special=True):
+        return [text]
+
+
+def forced_continuation(args):
+    """Service._continuation with a forced call pending, on the oracle itself: [extra, close_n, force, stop]."""
+    import contextlib
+    import io
+    from types import SimpleNamespace
+    from serve.service import Service
+    from serve.models.museglimmer import GlimmerParser
+    name, state, buf, header_prefix, tail, force, ended_thinking = args
+    # the one parser whose message_prefix the rule reads; any dialect's `state` and `buf` are plain fields
+    parser = GlimmerParser()
+    parser.state, parser.buf, parser.header_prefix = state, buf, header_prefix
+    stub = SimpleNamespace(dialect=forced_dialect(name), tok=_PieceTokenizer())
+    with contextlib.redirect_stdout(io.StringIO()):
+        return list(Service._continuation(
+            stub, ended_thinking=ended_thinking, wrap=False, resumed=False, quoted=False, force=force, room_left=10 ** 6,
+            parser=parser, tail=tail, n=0, thought=0, thinking_n=0, looped=False, asked=False, reopened=False,
+            loop_reason="", run_n=0, marker="", answer_lead=None))
+
+
 def parse_primitive(fn, args):
     """The oracle's answer for a primitive case (the generator records it; the test compares the port's)."""
     if fn == "tool_choice_of":
         return list(tool_choice_of(args[0]))
     if fn == "forced_call":
-        out = list(forced_call(*args))
-        return out
+        opening = forced_dialect(args[2]).forced_opening if len(args) > 2 and args[2] != "base" else None
+        return list(forced_call(args[0], args[1], opening))
+    if fn == "forced_open_point":
+        # service.py, after a token: `parser.state == "content" or (thinks_in_blocks and state0 == "reasoning" and
+        # parser.state == "between")`, both behind `not parser.buf and not detok.pending()`
+        d = forced_dialect(args[0])
+        state0, state, buf, pending = args[1:5]
+        return bool(not buf and not pending and
+                    (state == "content" or (d.thinks_in_blocks and state0 == "reasoning" and state == "between")))
+    if fn == "forced_open_at_end":
+        # service.py, on an end token with a forced call pending (its `opens`)
+        d = forced_dialect(args[0])
+        state, buf, pending = args[1:4]
+        return bool(not pending and (
+            (d.thinks_in_blocks and not buf and state in ("between", "content"))
+            or (d.closes_message_for_call and ((state == "content" and not buf) or state == "header"))))
+    if fn == "forced_continuation":
+        return forced_continuation(args)
     if fn == "hold_back":
         return hold_back(args[0], tuple(args[1]))
     if fn == "properties_of":
@@ -199,3 +261,12 @@ def parse_primitive(fn, args):
         call = parse_tool_call(args[0], args[1])
         return {"name": call.name, "arguments": call.arguments}
     raise ValueError(f"unknown primitive {fn!r}")
+
+
+def primitive_error(fn, args):
+    """The oracle's refusal of a primitive it raises for: the text of its ValueError ("" when it raises none)."""
+    try:
+        parse_primitive(fn, args)
+    except ValueError as e:
+        return str(e)
+    return ""

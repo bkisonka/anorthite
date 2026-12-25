@@ -10,6 +10,10 @@
 namespace basalt::program::serve {
 
 Flow Request::parse() {
+    // basalt fork (tool_choice): the pass that goes on behind one that stopped for a forced call's opening is the
+    // same request - a STOP that came in between cancels it; it is not stale
+    if (runtime_.line.find(" cont=1 ") == std::string::npos)
+        runtime_.stop_req.store(false);   // a STOP that arrived between requests is stale
     {
         std::lock_guard<std::mutex> lock(runtime_.ram_stop_mu);
         runtime_.ram_stop_reason.clear();
@@ -54,6 +58,7 @@ Flow Request::parse() {
     req_smooth_curve = 1.0f;
     req_bias_present = false;
     req_reply = -1;         // reply=N: the ids past the first N are the reply this request continues, the server's close tokens included
+    req_cont = false;       // cont=1: this pass goes on behind one that stopped for a forced call's opening
     req_gprompt = -1;       // gprompt=N: the first N ids are the prompt, the rest tokens the request has already generated
     req_relax = default_relax();   // relax=P: this request's --relaxed-drafting (0 = exact)
     // ppl=K [ppl_t=T]: quality gate (basalt/program/ppl_gate.hpp) - chunk K of --ppl-base, the rest of
@@ -70,6 +75,7 @@ Flow Request::parse() {
     req_score_top = 20;
     req_logprobs = -1;   // logprobs=K (0..20): each sent pick's log probability and the row's K likeliest tokens
     req_clip = 0;   // clip=1: the cap follows the room left after tokenizing or respelling the prompt
+    GentForce forced;   // basalt fork (tool_choice): the forced call that waits for this reply (taken from gent_force below)
     std::string adapter_name;   // adapter=NAME: the adapter this request runs with
     auto req_script_filter = runtime_.o.script_filter;
     if (endp != nullptr) {   // GENI takes the same keys (image requests were always greedy); its
@@ -95,6 +101,7 @@ Flow Request::parse() {
                 else { std::printf("ERR script_filter: expected off, auto, ban-cjk or ban-latin\n"); return Flow::next; }
             }
             else if (key == "reply") req_reply = std::atoll(tok.c_str() + eq + 1);
+            else if (key == "cont") req_cont = std::atoi(tok.c_str() + eq + 1) != 0;
             else if (key == "gprompt") req_gprompt = std::atoll(tok.c_str() + eq + 1);
             else if (key == "adapter") adapter_name = tok.substr(eq + 1);
             else if (key == "temperature") req_temperature = fv;
@@ -236,10 +243,14 @@ Flow Request::parse() {
                     if (from_msg) tools_json = tt->second;
                     if (from_msg && runtime_.reply_flavor() != tcall::ToolFlavor::None)
                         reply_tools = tcall::make_reply_parser(runtime_.reply_flavor(), reply_open_think, tools_json);
+                    // basalt fork (tool_choice): the forced call the MSG reader worked out for this prompt
+                    const auto gf = runtime_.gent_force.find(it->first);
+                    if (gf != runtime_.gent_force.end()) forced = gf->second;
+                    runtime_.gent_force.erase(runtime_.gent_force.begin(), runtime_.gent_force.upper_bound(it->first));
                     if (tcall::rt2_trace())
-                        std::fprintf(stderr, "rt2: parse seq=%llu tools=%zu flavor=%d parser=%s\n",
+                        std::fprintf(stderr, "rt2: parse seq=%llu tools=%zu flavor=%d parser=%s force=%zu\n",
                                      (unsigned long long) it->first, tools_json.size(),
-                                     (int) runtime_.reply_flavor(), reply_tools ? "built" : "none");
+                                     (int) runtime_.reply_flavor(), reply_tools ? "built" : "none", forced.text.size());
                 }
                 runtime_.gent_ids.erase(runtime_.gent_ids.begin(), std::next(it));
                 // basalt fork (F3 fix): std::next on the map's end()/begin()
@@ -278,6 +289,39 @@ Flow Request::parse() {
         return Flow::next;
     }
     n = (int64_t) ids.size();
+
+    // basalt fork (tool_choice): a forced call. With thinking off the prompt ended with the opening and the parser
+    // reads it before the first pick (the oracle's run: parser.feed(as_written(opening_text))); with it on, the
+    // opening waits for the point of the reply it goes in at (decode_loop.hpp). The pass that goes on behind a
+    // stopped one takes the reply's parser and the first pass's figures over: the two are one request.
+    if (!forced.text.empty() && reply_tools) {
+        reply_one_call = forced.one_call;
+        reply_forced = tcall::forced_dialect_of(forced.flavor);
+        if (forced.prefed) feed_written(forced.ids);
+        else reply_force = forced.text;
+    }
+    forced = GentForce{};
+    if (req_cont && runtime_.cont_pass.ready) {
+        ForcedCont fc = std::move(runtime_.cont_pass);
+        runtime_.cont_pass = ForcedCont{};
+        reply_tools = std::move(fc.parser);
+        reply_cont = true;
+        reply_one_call = fc.one_call;
+        cont_produced = fc.produced;
+        cont_prompt_n = fc.prompt_n;
+        cont_windows = fc.windows;
+        cont_offered = fc.draft_offered;
+        cont_accepted = fc.draft_accepted;
+        cont_hits = fc.hits;
+        cont_lookups = fc.lookups;
+        cont_offloaded = fc.offloaded;
+        cont_reused = fc.reused;
+        cont_read_n = fc.read_n;
+        cont_prompt_ms = fc.prompt_ms;
+        cont_decode_ms = fc.decode_ms;
+        cont_read_ms = fc.read_ms;
+    }
+    reply_guard = reply_tools && (!reply_force.empty() || reply_one_call);   // decode_loop.hpp reads the reply before the commit
 
     if (!req_grammar_text.empty() && runtime_.grammar_vocab) {
         std::string gerr;
@@ -342,6 +386,20 @@ Flow Request::parse() {
     if (geni && !runtime_.o.vision) { std::printf("ERR this engine was started without --vision or --vision-external\n"); return Flow::next; }
 
     return Flow::proceed;
+}
+
+void Request::feed_written(const std::vector<int32_t>& written) {
+    if (!reply_tools) return;
+    for (const int32_t id : written) {
+        std::string piece;
+        const bool decoded = runtime_.text_tokenizer.decode_token(id, piece);
+        const std::vector<tcall::Event> evs = reply_tools->feed_token(
+            runtime_.text_tokenizer.is_special(id), runtime_.text_tokenizer.token_bytes(id),
+            decoded ? std::string_view(piece) : std::string_view());
+        for (const tcall::Event& ev : evs) tcall::print_reply_event(ev);
+        note_fed();
+    }
+    std::fflush(stdout);
 }
 
 }  // namespace basalt::program::serve

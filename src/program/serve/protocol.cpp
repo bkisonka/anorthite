@@ -4,6 +4,7 @@
 #include "basalt/protocol.hpp"
 #include "state.hpp"
 #include "chat_render.hpp"
+#include "forced_call.hpp"
 #include "qwen4_encoder.hpp"
 #include "basalt_git.h"
 #include "basalt_version.h"
@@ -477,21 +478,24 @@ int Runtime::init_protocol() {
                              std::string& line_out, bool open_think = false,
                              std::string tools_json = {},
                              const std::vector<basalt::program::Tokenizer::Span>& plain = {},
-                             const std::vector<size_t>& cuts = {}) -> bool {
+                             const std::vector<size_t>& cuts = {},
+                             GentForce force = {}) -> bool {
             std::vector<int32_t> tids;
             std::string terr;
-            if (!text_tokenizer.encode(text, sp, plain, cuts, tids, terr)) { line_out = "ERR tokenizer: " + terr; return true; }
+            if (!text_encode(text, sp, plain, cuts, tids, terr)) { line_out = "ERR tokenizer: " + terr; return true; }
             if (tids.empty()) { line_out = "ERR empty prompt"; return true; }
             std::lock_guard<std::mutex> lk(gent_mu);
             const uint64_t seq = ++gent_seq;
             gent_ids[seq] = std::move(tids);
             gent_think[seq] = open_think;   // basalt fork (F3): rides the PT line as ` think=1`
             gent_tools[seq] = std::move(tools_json);   // basalt fork (T2): the reply parser's tools, per seq
+            if (!force.text.empty()) gent_force[seq] = std::move(force);   // basalt fork (tool_choice): a forced call waits for its reply
             constexpr size_t kGentIdsMax = 256;
             while (gent_ids.size() > kGentIdsMax) {
                 gent_ids.erase(gent_ids.begin());
                 gent_think.erase(gent_think.begin());
                 gent_tools.erase(gent_tools.begin());
+                if (!gent_force.empty()) gent_force.erase(gent_force.begin());   // its entry goes with the prompt's
             }
             line_out = head + " @" + std::to_string(seq);
             return true;
@@ -552,7 +556,7 @@ int Runtime::init_protocol() {
             }
             std::vector<int32_t> tids;
             std::string terr;
-            if (!text_tokenizer.encode(payload, sp, spans, cuts, tids, terr)) { line_out = "ERR_GENT tokenizer: " + terr; return true; }
+            if (!text_encode(payload, sp, spans, cuts, tids, terr)) { line_out = "ERR_GENT tokenizer: " + terr; return true; }
             if (tids.empty()) { line_out = "ERR_GENT empty prompt"; return true; }
             // (the gent_ids bookkeeping below is the shared tail; the MSG verb
             // lands here through gent_push with the rendered text)
@@ -605,15 +609,43 @@ int Runtime::init_protocol() {
                 // basalt fork: the body keeps its key order (the templates print a tool with tojson,
                 // and the oracle prints the wire's order); the reader thread asks the flavor under its own lock
                 const nlohmann::ordered_json body = nlohmann::ordered_json::parse(payload);
-                const ChatDialect dialect = chat_dialect_of(reply_flavor());
-                const PreparedChat chat = prepare_chat(body, dialect);
+                const tcall::ToolFlavor flavor = reply_flavor();
+                const ChatDialect dialect = chat_dialect_of(flavor);
+                PreparedChat chat = prepare_chat(body, dialect);
                 const bool add_generation_prompt = body.value("add_generation_prompt", true);
                 // T2: the request's tools ride to the reply parser (the flavor decides whether it runs)
                 std::string tools_json;
                 if (body.contains("tools") && body["tools"].is_array() && !body["tools"].empty())
                     tools_json = body["tools"].dump();
+                // basalt fork (tool_choice): "none" offers no tools; "required" or a named tool opens the call the
+                // reply must make (the oracle's forced_call over the tools openai_to_messages made). With thinking off
+                // the opening ends the prompt; with it on, the reply's pass stops where the opening goes in and the
+                // next pass goes on with it (request_parse.cpp, decode_loop.hpp).
+                GentForce force;
+                std::string tail;
+                if (body.contains("tool_choice") && !body["tool_choice"].is_null()) {
+                    const tcall::ToolChoice tc = tcall::apply_tool_choice(
+                        body["tool_choice"], chat.tools, tcall::forced_dialect_of(flavor), thinking_on(chat.kwargs),
+                        flavor != tcall::ToolFlavor::None);
+                    if (tc.none) tools_json.clear();   // the reply's parser gets no tools either
+                    if (!tc.force.empty()) {
+                        tail = tc.tail;
+                        force.text = tc.force;
+                        force.flavor = flavor;
+                        force.one_call = tc.one_call;
+                        force.prefed = !tail.empty();
+                        if (force.prefed) {   // the parser reads the tail first: its tokens, spelled as the prompt spells them
+                            std::string terr;
+                            if (!text_encode(tail, /*sp=*/true, {}, {}, force.ids, terr)) {
+                                line_out = "ERR msg render: tool_choice: the opening does not tokenize: " + terr;
+                                return true;
+                            }
+                        }
+                    }
+                }
                 if (tcall::rt2_trace())
-                    std::fprintf(stderr, "rt2: msg tools=%zu bytes\n", tools_json.size());
+                    std::fprintf(stderr, "rt2: msg tools=%zu bytes force=%zu bytes tail=%zu bytes\n", tools_json.size(),
+                                 force.text.size(), tail.size());
                 if (dialect.kind == ChatDialect::Kind::Qwen4) {
                     // basalt fork: chat_protocol qwen4 - the pack's prompt is its own encoder's
                     // (the oracle's Qwen4Template), not a template's.  The encoder's data
@@ -624,21 +656,26 @@ int Runtime::init_protocol() {
                     std::vector<basalt::program::Tokenizer::Span> plain;
                     plain.reserve(q.plain.size());
                     for (const auto & s : q.plain) plain.push_back({s.first, s.second});
-                    return gent_push(q.text, /*sp=*/true, head, line_out, thinking_on(chat.kwargs), std::move(tools_json),
-                                     plain, q.cuts);
+                    std::vector<size_t> cuts = q.cuts;
+                    if (!tail.empty()) cuts.push_back(q.text.size());   // the opening tokenizes on its own, as the oracle encodes it
+                    return gent_push(q.text + tail, /*sp=*/true, head, line_out, thinking_on(chat.kwargs), std::move(tools_json),
+                                     plain, cuts, std::move(force));
                 }
                 const std::string rendered = render_chat(chat_template_src(), chat, add_generation_prompt, dialect);
                 auto tail_strip = [](std::string x) {
                     while (!x.empty() && (x.back() == '\n' || x.back() == '\r' || x.back() == ' ')) x.pop_back();
                     return x;
                 };
-                const std::string tail = tail_strip(rendered);
-                const bool tail_opens_think = tail.size() >= 7 && tail.compare(tail.size() - 7, 7, "<think>") == 0;
+                const std::string tail_str = tail_strip(rendered);
+                const bool tail_opens_think = tail_str.size() >= 7 && tail_str.compare(tail_str.size() - 7, 7, "<think>") == 0;
                 // basalt fork: the reply may open a thinking block where the request did not turn it off (the
                 // oracle's thinking_on); a template that opens it in the prompt's tail says so by its tail, a
                 // dialect that turns it on by default (Gemma-4) by its switch
                 const bool open_think = dialect.thinking_on_by_default ? thinking_on(chat.kwargs) : tail_opens_think;
-                return gent_push(rendered, /*sp=*/true, head, line_out, open_think, std::move(tools_json));
+                std::vector<size_t> cuts;
+                if (!tail.empty()) cuts.push_back(rendered.size());   // the opening tokenizes on its own, as the oracle encodes it
+                return gent_push(rendered + tail, /*sp=*/true, head, line_out, open_think, std::move(tools_json), {}, cuts,
+                                 std::move(force));
             } catch (const std::exception& e) {
                 line_out = std::string("ERR msg render: ") + e.what();
                 return true;

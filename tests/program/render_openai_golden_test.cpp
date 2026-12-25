@@ -14,6 +14,7 @@
 // the thinking switch that is on unless the request turned it off (the pack's own Gemma-4
 // template is not redistributed here).
 #include "program/serve/chat_render.hpp"
+#include "program/serve/forced_call.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -25,8 +26,13 @@
 using basalt::program::serve::render_chat;
 using basalt::program::serve::ChatDialect;
 using basalt::program::serve::ToolShape;
+using basalt::program::serve::prepare_chat;
+using basalt::program::serve::template_kwargs;
+using basalt::program::serve::thinking_on;
 
 namespace {
+
+namespace tcall = basalt::program::serve::tcall;
 
 int g_failures = 0;
 int g_checks = 0;
@@ -72,7 +78,17 @@ nlohmann::ordered_json msg_body(const nlohmann::ordered_json& req, const nlohman
     if (req.contains("tools") && (!req["tools"].is_array() || !req["tools"].empty())) body["tools"] = req["tools"];
     body["add_generation_prompt"] = true;
     if (kwargs.is_object() && !kwargs.empty()) body["kwargs"] = kwargs;
+    // basalt fork (tool_choice): the daemon sends the request's tool_choice as it came
+    if (req.contains("tool_choice") && !req["tool_choice"].is_null()) body["tool_choice"] = req["tool_choice"];
     return body;
+}
+
+// the fixture's flavor names of a forced call as the port's reply flavors
+tcall::ToolFlavor forced_flavor(const std::string& name) {
+    if (name == "qwen35") return tcall::ToolFlavor::Qwen35;
+    if (name == "qwen4") return tcall::ToolFlavor::Qwen4;
+    if (name == "gemma4") return tcall::ToolFlavor::Gemma4;
+    throw std::runtime_error("unknown forced-call flavor " + name);
 }
 
 // the oracle's text after python's "XxxError: " prefix
@@ -140,6 +156,43 @@ int main(int argc, char** argv) {
             if (needle.empty() || std::string(e.what()).find(needle) == std::string::npos) {
                 ++g_failures;
                 std::fprintf(stderr, "%s: the port refused «%s»; the oracle refused «%s»\n", label.c_str(), e.what(), needle.c_str());
+            }
+        }
+    }
+
+    // basalt fork (tool_choice): the MSG reader's apply_tool_choice ahead of the render (protocol.cpp take_msg) -
+    // "none" leaves the prompt no tools, a forced call's opening ends a no-thinking prompt (the oracle's
+    // Service._prepare_text); a choice the oracle refuses is the port's refusal, text for text
+    for (const auto& c : fixture.value("tool_choice", nlohmann::ordered_json::array())) {
+        const std::string label = c.at("name").get<std::string>();
+        const std::string& src = c.at("template").get<std::string>() == "default" ? default_src : gemma_like;
+        const ChatDialect dialect = dialect_named(c.at("dialect").get<std::string>());
+        const std::string oracle = c.at("oracle_error").get<std::string>();
+        ++g_checks;
+        try {
+            nlohmann::ordered_json body = msg_body(c.at("request"), c.value("kwargs", nlohmann::ordered_json()));
+            std::string tail;
+            if (c.at("request").contains("tool_choice")) {
+                const nlohmann::ordered_json kwargs = body.contains("kwargs") ? body["kwargs"] : nlohmann::ordered_json();
+                nlohmann::ordered_json tools = prepare_chat(body, dialect).tools;
+                const tcall::ToolChoice tc = tcall::apply_tool_choice(
+                    c.at("request")["tool_choice"], tools, tcall::forced_dialect_of(forced_flavor(c.at("flavor").get<std::string>())),
+                    thinking_on(template_kwargs(kwargs, dialect)), true);
+                if (tc.none) body.erase("tools");
+                tail = tc.tail;
+            }
+            const std::string got = render_chat(src, body, dialect) + tail;
+            if (!oracle.empty()) {
+                ++g_failures;
+                std::fprintf(stderr, "%s: the port rendered «%s»; the oracle refused «%s»\n", label.c_str(),
+                             got.substr(0, 120).c_str(), oracle.c_str());
+            } else if (got != c.at("expect").get<std::string>()) report(label, got, c.at("expect").get<std::string>());
+        } catch (const std::exception& e) {
+            const std::string needle = oracle_text(oracle);
+            if (needle.empty() || std::string(e.what()).find(needle) == std::string::npos) {
+                ++g_failures;
+                std::fprintf(stderr, "%s: the port refused «%s»; the oracle %s\n", label.c_str(), e.what(),
+                             oracle.empty() ? "rendered" : ("refused «" + oracle + "»").c_str());
             }
         }
     }

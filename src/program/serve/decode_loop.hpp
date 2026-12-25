@@ -182,6 +182,72 @@ Flow Request::decode_loop(B& b) {
                 return Flow::error;
             }
         }
+        if (reply_guard && !grammar_dead && ppl == nullptr) {
+            // basalt fork (tool_choice): the parser reads this window's picks now, before the commit - the reply may
+            // end behind one of them: where a waiting opening goes in (a clean point right after the thinking: the
+            // oracle's `opens`), behind the one call a named choice is, or on an end token the opening still follows.
+            // The window then keeps no row past that pick (as a grammar's redraw cuts one), so the session ends
+            // exactly where the pass that goes on reads the opening.
+            const auto& tk = runtime_.text_tokenizer;
+            pass_evs.clear();   // this window's picks only
+            pass_fed.clear();
+            int last = -1;   // the last pick the reply keeps (an end token's row is never one)
+            bool ends = false;
+            for (int i = e0; i <= emit_a && produced_n + (i - e0) < max_new; ++i) {
+                const int32_t tok = outv[(size_t) i];
+                if (std::find(eos_ids.begin(), eos_ids.end(), (int64_t) tok) != eos_ids.end()) {
+                    // the turn ended: where the opening still goes in, it goes in behind the reply, not the end token -
+                    // which may be the window's first pick
+                    const bool buf_empty = reply_tools->buf_empty();
+                    const std::string state = reply_tools->state();
+                    if (!reply_force.empty() && reply_tools->pending_empty() &&
+                        ((state == "reasoning" && buf_empty) ||   // the turn ended inside the thinking
+                         tcall::forced_open_at_end(reply_forced, state, buf_empty, true))) {
+                        reply_force_stopped = true;
+                        reply_cont_ended_thinking = state == "reasoning";
+                        last = i - 1;
+                        ends = true;
+                    }
+                    break;
+                }
+                const std::string state0 = reply_tools->state();
+                std::string piece;
+                const bool decoded = tk.decode_token((int) tok, piece);
+                pass_evs.push_back(reply_tools->feed_token(tk.is_special((int) tok), tk.token_bytes((int) tok),
+                                                           decoded ? std::string_view(piece) : std::string_view()));
+                pass_fed.push_back(reply_tools->fed);
+                if (!reply_force.empty()) reply_ids.push_back(tok);
+                bool starts_call = false, whole_call = false;
+                for (const tcall::Event& ev : pass_evs.back()) {
+                    starts_call = starts_call || ev.kind == "tool_start";
+                    whole_call = whole_call || ev.kind == "tool_call";
+                }
+                if (!reply_force.empty()) {
+                    if (starts_call) reply_force.clear();   // the model is writing a call of its own
+                    else if (tcall::forced_open_point(reply_forced, state0, reply_tools->state(), reply_tools->buf_empty(),
+                                                       reply_tools->pending_empty())) {
+                        reply_force_stopped = true;   // at a clean point right after the thinking
+                        ends = true;
+                    }
+                }
+                if (whole_call && reply_one_call) {   // the forced call was the reply: no second one
+                    ends = true;
+                    reply_one_call_done = true;
+                }
+                if (ends) {
+                    last = i;
+                    break;
+                }
+            }
+            if (ends) {
+                // the picks stop at `last`; the session keeps the rows up to the one that takes the reply's last token
+                // as its input - the commit a window ending the reply makes - so the pass that goes on reads only the
+                // opening (when the end token was the window's first pick, `last` is the row before the first one)
+                emit_a = last;
+                a = std::min(a, last + 1);
+            }
+            reply_stop_here = ends;
+        }
         if (req_logprobs >= 0 && ppl == nullptr && emit_a >= e0) {   // the picks are final: read their rows before the commit
             constexpr int S = basalt::kernels::kLogprobStride;
             lp_rows.resize((size_t) (emit_a + 1 - e0) * S);
@@ -220,7 +286,7 @@ Flow Request::decode_loop(B& b) {
         const ReplyRows rr = reply_rows(outv.data(), e0, emit_a, produced_n, max_new, eos_ids, ppl != nullptr);
         const int keep = grammar_dead ? std::max(e0 + 1, rr.keep) : rr.keep;
         // the draft launches first; the commit, the adaptive round and the output go in its shadow
-        const bool will_draft = !grammar_dead && !rr.ends && produced_n + rr.emit < max_new;
+        const bool will_draft = !grammar_dead && !rr.ends && !reply_stop_here && produced_n + rr.emit < max_new;
         if constexpr (kSpec) b.note_draft_probs(from_sfx, n_neural);
         b.stamp_before_commit();
         if (!hold && !b.commit(keep, runtime_.err, 2)) {
@@ -250,7 +316,12 @@ Flow Request::decode_loop(B& b) {
                       std::find(eos_ids.begin(), eos_ids.end(), (int64_t) outv[(size_t) i]) != eos_ids.end();
                 if (runtime_.text_tokenizer_note.empty()) {   // RT: the reply text's delta (our additive verb; the python layer
                     if (!eos) {                               // puts unknown lines into the reply queue and ignores them);
-                        if (reply_tools) {                    // the EOS pick ends the reply - its literal stays out of the text
+                        if (reply_guard) {                    // basalt fork (tool_choice): the parser read this pick before the commit
+                            const size_t k = (size_t) (i - e0);
+                            for (const tcall::Event& ev : pass_evs[k]) tcall::print_reply_event(ev);
+                            const std::string t = reply_tail + pass_fed[k];
+                            reply_tail = t.size() > 2 ? t.substr(t.size() - 2) : t;
+                        } else if (reply_tools) {             // the EOS pick ends the reply - its literal stays out of the text
                             // T2: the parser filters the reply - RTT/RT carry its reasoning/content, calls ride
                             // TCS/TCA/TCD; the by-id flavors feed a marked control token as its mark (the same
                             // characters as text stay text)
@@ -361,10 +432,12 @@ Flow Request::decode_loop(B& b) {
         }
         Host::mark(-1);
         if constexpr (kSpec) {
-            if (timed_round && !eos && !grammar_dead) b.observe_policy(from_sfx, from_grammar, n_neural, T, a, sfx_match, round0);
+            if (timed_round && !eos && !grammar_dead && !reply_stop_here)   // (a reply cut for a forced call is not a window the drafts are judged on)
+                b.observe_policy(from_sfx, from_grammar, n_neural, T, a, sfx_match, round0);
         }
         Host::mark(Host::kObserve);
         b.mark_loop_end();
+        if (reply_stop_here) { finish = "stop"; break; }   // basalt fork (tool_choice): the pass that goes on reads the opening behind this
         if (eos) { finish = "stop"; break; }
         if (grammar_dead) { finish = "error"; break; }
         b.shed_low();

@@ -69,6 +69,14 @@ struct GlimmerParser {
         reset_call();
     }
 
+    /// Finish a truncated header before a forced call's recipient goes in (the oracle's message_prefix): the header
+    /// the prompt left open, the rest of the role the model began, or the close of a recipient it started and a new one.
+    std::string message_prefix() const {
+        if (buf.empty()) return header_prefix;
+        if (ROLE.compare(0, buf.size(), buf) == 0) return ROLE.substr(buf.size());
+        return MESSAGE + EOM + START + ROLE;
+    }
+
     std::vector<std::string> mark_tag_strings() const {
         return {PARAM_START, INVOKE_END, CALLS_END, m_eom, m_eot, m_start};
     }

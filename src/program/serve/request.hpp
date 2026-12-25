@@ -1,6 +1,7 @@
 // src/program/serve/request_base.hpp - one request's state and the phases every model shares.
 #pragma once
 
+#include "forced_call.hpp"
 #include "prefix_anchor.hpp"
 #include "reply_tools.hpp"
 #include "state.hpp"
@@ -53,6 +54,7 @@ protected:
     bool req_bias_present{};
     int64_t req_gprompt{};
     int64_t req_reply{};   ///< reply=N: the first N ids are the prompt, the rest the reply being written (no turn begins there)
+    bool req_cont{};       ///< cont=1 (basalt fork, tool_choice): this pass goes on behind one that stopped for a forced call's opening
     /// The tokens of the reply that come before this run (past reply=N): a seeded draw counts on from them, so a reply
     /// that continues in a new run (a batch slot, the solo path again) draws what it would have drawn without the move.
     int64_t reply_drawn() const { return req_reply > 0 && req_reply < n ? n - req_reply : 0; }
@@ -154,6 +156,38 @@ protected:
     std::unique_ptr<tcall::ReplyParser> reply_tools{};
     bool reply_open_think = false;
     bool reply_think_closed = false;   // the reply's `</think>` has been decoded - everything after rides plain RT   // basalt fork (F3): the prompt's template opened `<think>` (PT ` think=1`)
+    // basalt fork (tool_choice): a forced call. The opening waits for the point of the reply it goes in at
+    // (decode_loop.hpp reads the parser behind every pick); the pass that reaches it stops there and the next one
+    // reads the opening behind the reply - or, with thinking off, the prompt ended with it and the parser read it first.
+    std::string reply_force;                     // the waiting opening (empty: none, or the model began a call of its own)
+    tcall::ForcedDialect reply_forced{};         // the dialect's rules of it
+    bool reply_one_call = false;                 // a named choice on a dialect whose forced call ends the reply
+    std::vector<int32_t> reply_ids;              // the reply's picks so far (while an opening waits)
+    std::string reply_tail;                      // the last characters the parser was fed (the oracle's `tail`)
+    // the pass that goes on behind a stopped one (cont=1): what the first pass left, and the opening it read
+    bool reply_cont = false;
+    bool reply_force_stopped = false;            // this pass stopped for the opening: the next one goes on
+    bool reply_cont_ended_thinking = false;      // ... because the turn ended inside the thinking
+    int64_t cont_produced = 0;                   // the first pass's tokens, the opening's included
+    int64_t cont_prompt_n = 0;                   // the request's prompt, as its PT line said
+    int64_t cont_windows = 0, cont_offered = 0, cont_accepted = 0;
+    int64_t cont_hits = 0, cont_lookups = 0, cont_offloaded = 0, cont_reused = 0, cont_read_n = 0;
+    double cont_prompt_ms = 0, cont_decode_ms = 0, cont_read_ms = 0;
+    /// basalt fork (tool_choice): the parser reads tokens the engine wrote for the reply (a forced call's opening)
+    /// as if the model had picked them, and their events go out - no `T` line: they are not picks.
+    void feed_written(const std::vector<int32_t>& written);
+    /// The oracle's `tail`: the last two characters the parser was fed.
+    void note_fed() {
+        const std::string t = reply_tail + reply_tools->fed;
+        reply_tail = t.size() > 2 ? t.substr(t.size() - 2) : t;
+    }
+    // decode_loop.hpp: while a forced call waits (or the reply ends behind its one call) the parser reads a
+    // window's picks before the commit, so the window can end behind the pick the reply stops at
+    bool reply_guard = false;
+    std::vector<std::vector<tcall::Event>> pass_evs;   // each pick's events, read before the commit
+    std::vector<std::string> pass_fed;                 // and the text each pick fed the parser
+    bool reply_stop_here = false;                      // the reply ends behind this window's last pick read
+    bool reply_one_call_done = false;                  // ... behind the one call a named choice is: the reply is over, no pass goes on
     int64_t draft_offered{};
     int64_t draft_accepted{};
     int64_t windows{};   ///< the decode windows this run took, for DONE (the server's tokens per window)

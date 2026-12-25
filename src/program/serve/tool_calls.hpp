@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -1145,6 +1146,18 @@ inline ToolCall parse_tool_call(std::string_view body_view, const JsonValue* sch
 }
 
 // ------------------------------------------------------------------------------------------------ tool choice
+/// python's truth value of a JSON value: None and False, every zero, "" and the empty containers are false.
+inline bool py_truth(const Json& v) {
+    if (v.is_null()) return false;
+    if (v.is_boolean()) return v.get<bool>();
+    if (v.is_number_unsigned()) return v.get<unsigned long long>() != 0;
+    if (v.is_number_integer()) return v.get<long long>() != 0;
+    if (v.is_number_float()) return v.get<double>() != 0.0;
+    if (v.is_string()) return !v.get_ref<const std::string&>().empty();
+    if (v.is_array() || v.is_object()) return !v.empty();
+    return true;
+}
+
 /// A client's `tool_choice` in any API's shape -> ("auto" | "none" | "required" | "named", name). Throws on a
 /// value it does not know.
 inline std::pair<std::string, std::string> tool_choice_of(const Json& tool_choice) {
@@ -1158,46 +1171,91 @@ inline std::pair<std::string, std::string> tool_choice_of(const Json& tool_choic
         if (k == "auto" || k == "none") return {k, ""};
         if (k == "any" || k == "required") return {"required", ""};
         if (k == "function" || k == "tool" || k == "custom") {
+            // python: name = (fn.get("name") if isinstance(fn, dict) else None) or tool_choice.get("name") - the
+            // wrapper's name counts when it is truthy, whatever its type; only a non-empty string names a tool
+            static const Json none = nullptr;
             const Json* fn = tool_choice.contains("function") ? &tool_choice["function"] : nullptr;
-            std::string name;
-            if (fn && fn->is_object() && fn->contains("name") && (*fn)["name"].is_string())
-                name = (*fn)["name"].get<std::string>();
-            if (name.empty() && tool_choice.contains("name") && tool_choice["name"].is_string())
-                name = tool_choice["name"].get<std::string>();
-            if (!name.empty()) {
-                std::string space;
-                if (tool_choice.contains("namespace") && tool_choice["namespace"].is_string())
-                    space = tool_choice["namespace"].get<std::string>();
-                return {"named", space.empty() ? name : space + "." + name};
+            const Json& fn_name = fn && fn->is_object() && fn->contains("name") ? (*fn)["name"] : none;
+            const Json& name = py_truth(fn_name) ? fn_name
+                               : tool_choice.contains("name") ? tool_choice["name"] : none;
+            if (name.is_string() && !name.get_ref<const std::string&>().empty()) {
+                const Json& space = tool_choice.contains("namespace") ? tool_choice["namespace"] : none;
+                const std::string& n = name.get_ref<const std::string&>();
+                return {"named", space.is_string() && !space.get_ref<const std::string&>().empty()
+                                   ? space.get_ref<const std::string&>() + "." + n : n};
             }
             throw std::runtime_error("tool_choice: a named choice needs the tool's name");
         }
     }
-    throw std::runtime_error("tool_choice: unsupported value; use auto, none, required (Anthropic: any) or a "
-                             "named tool");
+    std::string dumped;
+    dump_json(tool_choice, true, false, dumped);
+    if (dumped.size() > 120) dumped.resize(120);   // python cuts its str; the dump is ASCII
+    throw std::runtime_error("tool_choice: unsupported value " + dumped +
+                             "; use auto, none, required (Anthropic: any) or a named tool");
 }
 
-/// `tool_choice` -> (the tools to offer, the text that opens the call the reply must make or None). "none"
-/// offers no tools; "required" / Anthropic "any": any tool (the only one is named); a named tool: that one.
-inline std::pair<const Json*, std::string> forced_call(const Json& tool_choice, const Json* tools) {
+/// repr() of a python str: '...' unless it holds a single quote and no double one; the quote and the backslash
+/// escaped, the line, tab and carriage returns as python writes them, the other C0 controls as \xNN. The bytes
+/// past ASCII pass as they are (python keeps every printable codepoint).
+inline std::string py_repr_str(const std::string& s) {
+    const bool single = s.find('\'') != std::string::npos, dbl = s.find('"') != std::string::npos;
+    const char q = single && !dbl ? '"' : '\'';
+    std::string out(1, q);
+    for (const char ch : s) {
+        const unsigned char c = (unsigned char) ch;
+        if (c == (unsigned char) q || c == '\\') { out += '\\'; out += ch; }
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else if (c == '\t') out += "\\t";
+        else if (c < 0x20 || c == 0x7F) {
+            char b[8];
+            std::snprintf(b, sizeof b, "\\x%02x", c);
+            out += b;
+        } else out += ch;
+    }
+    out += q;
+    return out;
+}
+
+/// The text that opens a call to the tool it is given ("" = any tool) the way a dialect's replies spell a call.
+using ForcedOpening = std::function<std::string(const std::string&)>;
+
+/// The template family's own opening: `<tool_call>`, then the function's line.
+inline std::string default_forced_opening(const std::string& name) {
+    return std::string(CALL_START) + (name.empty() ? "\n" : "\n<function=" + name + ">\n");
+}
+
+/// `tool_choice` -> (whether the tools are offered, the text that opens the call the reply must make; "" = none).
+/// "none" offers no tools; "required" / Anthropic "any": any tool (the only one is named); a named tool: that one.
+/// A forced choice with no tools, or naming a tool the request lacks, is an error. `names`: the tools' names as
+/// the oracle's list spells them ("" where a tool has none); `opening`: the dialect's (absent: the family's own).
+inline std::pair<bool, std::string> forced_call_of(const Json& tool_choice, const std::vector<std::string>& names,
+                                                   const ForcedOpening* opening) {
     const auto [kind, name] = tool_choice_of(tool_choice);
-    if (kind == "none") return {nullptr, ""};
-    if (kind == "auto") return {tools, ""};
-    std::vector<std::string> names;
-    if (tools && tools->is_array())
-        for (const auto& t : *tools)
-            if (t.is_object() && t.contains("name") && t["name"].is_string())
-                names.push_back(t["name"].get<std::string>());
+    if (kind == "none") return {false, ""};
+    if (kind == "auto") return {true, ""};
     std::string chosen = name;
     if (kind == "required") {
         if (names.empty()) throw std::runtime_error("tool_choice: required needs at least one tool in the request");
         if (names.size() == 1) chosen = names[0];
     } else if (std::find(names.begin(), names.end(), chosen) == names.end()) {
-        throw std::runtime_error("tool_choice: the request has no tool named " + chosen);
+        throw std::runtime_error("tool_choice: the request has no tool named " + py_repr_str(chosen));
     }
-    std::string opening = std::string(CALL_START) + "\n";
-    if (!chosen.empty()) opening += "<function=" + chosen + ">\n";
-    return {tools, opening};
+    if (opening != nullptr) return {true, (*opening)(chosen)};
+    return {true, default_forced_opening(chosen)};
+}
+
+/// `forced_call_of` over the oracle's flat tool list: the list is offered as it is (nullptr: none was given), its
+/// tools' `name` keys are the names ("" where a tool has no string one).
+inline std::pair<const Json*, std::string> forced_call(const Json& tool_choice, const Json* tools,
+                                                       const ForcedOpening* opening = nullptr) {
+    std::vector<std::string> names;
+    if (tools && tools->is_array())
+        for (const auto& t : *tools)
+            names.push_back(t.is_object() && t.contains("name") && t["name"].is_string() ? t["name"].get<std::string>()
+                                                                                         : "");
+    const auto [offered, text] = forced_call_of(tool_choice, names, opening);
+    return {offered ? tools : nullptr, text};
 }
 
 }  // namespace tcall

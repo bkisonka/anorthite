@@ -132,6 +132,34 @@ struct StayAwakeSyncSteps {
     void refused() { basalt::log::warn("basalt serve", "stay-awake request refused: display sleep may stall serving"); }
 };
 
+// basalt fork (tool_choice): the call a forced choice makes the reply write - what the MSG reader worked out
+// for one prompt (the oracle's frontend.forced_call), read by the request that generates its reply.
+struct GentForce {
+    std::string text;                     // the opening (the dialect's forced_opening)
+    tcall::ToolFlavor flavor = tcall::ToolFlavor::None;
+    bool prefed = false;                  // thinking off: the opening ends the prompt, and the parser reads it first
+    bool one_call = false;                // a named choice on a dialect whose forced call ends the reply
+    std::vector<int32_t> ids;             // prefed: the opening's tokens, as the prompt's tail spells them
+};
+
+// basalt fork (tool_choice): what the pass that stopped for a forced call's opening hands the pass that goes on.
+// The oracle's server runs the second pass itself (service.py: prompt + seg + extra); here the engine's command
+// loop does, as a request of its own that reads the opening behind the reply - so the runtime carries it between
+// the two requests. `ready` says the loop has one to run.
+struct ForcedCont {
+    bool ready = false;
+    std::unique_ptr<tcall::ReplyParser> parser;   // the reply's parser, as the first pass left it
+    std::vector<int64_t> ids;                     // the prompt, the reply so far, then the opening's tokens
+    int64_t prompt_n = 0;                         // the request's prompt, as its PT line said
+    int64_t produced = 0;                         // the first pass's tokens, the opening's included (as the oracle counts them)
+    int64_t windows = 0, draft_offered = 0, draft_accepted = 0;
+    int64_t hits = 0, lookups = 0, offloaded = 0, reused = 0, read_n = 0;   // the first pass's figures, for DONE
+    double prompt_ms = 0, decode_ms = 0, read_ms = 0;
+    std::string line;                             // the request's line: its sampling keys go to the pass that goes on
+    bool one_call = false;                        // the pass that goes on ends behind its one call
+    int64_t max_new = 0;                          // the request's own cap: the two passes share it
+};
+
 // The server's state every model shares: its input, its requests' conversation chain, its slots.
 class Runtime {
 public:
@@ -486,7 +514,21 @@ public:
     std::map<uint64_t, std::vector<int32_t>> gent_ids{};   // tokenized prompts waiting for their request line, by sequence
     std::map<uint64_t, bool> gent_think{};   // basalt fork (F3): the MSG render opened `<think>` - the PT line carries ` think=1`
     std::map<uint64_t, std::string> gent_tools{};   // basalt fork (T2): the MSG body's tools array, per seq - the reply parser rides it
+    // basalt fork (tool_choice): the call a forced choice makes the reply write, per seq (GentForce) - an entry
+    // only where the choice is "required" or names a tool (the oracle's frontend.forced_call)
+    std::map<uint64_t, GentForce> gent_force{};
+    ForcedCont forced_cont{};   // basalt fork (tool_choice): what a pass that stopped for a forced call's opening hands on, until the command loop takes it
+    ForcedCont cont_pass{};     // ... and the same once the loop has: the cont=1 line's parse takes it over (once, whatever that parse does)
+    std::string forced_call_line(const ForcedCont& fc) const;   // ... the line of the pass that goes on (commands.cpp)
     uint64_t gent_seq{};
+    // basalt fork: the text tokenizer's encode keeps scratch and a memo between calls. The reader thread (GENT,
+    // MSG) and a request's forced-call continuation both encode - one at a time.
+    std::mutex text_encode_mu{};
+    bool text_encode(std::string_view text, bool sp, const std::vector<basalt::program::Tokenizer::Span>& plain,
+                     const std::vector<size_t>& cuts, std::vector<int32_t>& tids, std::string& terr) {
+        std::lock_guard<std::mutex> lock(text_encode_mu);
+        return text_tokenizer.encode(text, sp, plain, cuts, tids, terr);
+    }
     // ---- the slots: a prompt the server sends once (`PROMPT`: text the engine tokenizes, `PROMPTI`: ids) and then names by
     // handle (`#<handle>[+<id>,...]` where a GEN line has its ids), so a request that runs in several engine runs or
     // waits for a slot does not send or tokenize it again.  The input thread takes it in and answers `PROMPT <handle>

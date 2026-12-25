@@ -9,6 +9,8 @@
 #include "trace_reply.hpp"
 #include "../cli/tokens.hpp"
 
+#include <sstream>
+
 namespace basalt::program::serve {
 
 namespace {
@@ -392,12 +394,51 @@ Flow Runtime::dispatch() {
         line = std::string(bimg ? "GENI 1" : "GEN 1") + rest;
     }
     if (line == "QUIT") return Flow::quit;
+    forced_cont = ForcedCont{};   // basalt fork (tool_choice): a hand-off no pass took ends with the line that made it
+    cont_pass = ForcedCont{};
     // the watchdog watches a request from here until this iteration ends, whichever way it ends
     const BusyScope busy_scope("request");
     const BusyClock busy(busy_s, busy_on, busy_from);
-    const Flow flow = run_request();
-    if (flow == Flow::next && !batch_on()) slot_session(0).between_requests();
+    Flow flow = Flow::next;
+    for (;;) {
+        flow = run_request();
+        if (flow == Flow::next && !batch_on()) slot_session(0).between_requests();
+        // basalt fork (tool_choice): the request stopped where its forced call's opening goes in - the pass that goes
+        // on runs now, as a request of its own (the oracle's server sends that one itself): the request's own
+        // sampling keys, the session's prompt and reply behind them, then the opening. The client sees one reply:
+        // no DONE came for the first pass, and this one prints the two's figures. A STOP that came in between
+        // cancels it (request_parse.cpp keeps the flag for a cont=1 line). The hand-off is taken here, not by the
+        // parse: a pass that fails before its parse ends the request instead of coming round again.
+        if (flow != Flow::next || !forced_cont.ready) break;
+        ForcedCont fc = std::move(forced_cont);
+        forced_cont = ForcedCont{};
+        line = forced_call_line(fc);
+        cont_pass = std::move(fc);
+        admit_slot = -1;
+        solo_slot = -1;
+    }
     return flow;
+}
+
+// basalt fork (tool_choice): the line of the pass that goes on behind a stopped one - the request's own line with
+// its cap cut to the room left, its prompt reference replaced by the ids spelled out:
+//   GEN <cap> cont=1 reply=<prompt tokens> <the request's k=v keys> <id,id,...>
+std::string Runtime::forced_call_line(const ForcedCont& fc) const {
+    std::istringstream is(fc.line);
+    std::vector<std::string> tk;
+    for (std::string w; is >> w;) tk.push_back(w);
+    std::string out = "GEN " + std::to_string(fc.max_new - fc.produced) + " cont=1 reply=" + std::to_string(fc.prompt_n);
+    for (size_t i = 2; i < tk.size(); ++i) {   // the request's sampling keys; its prompt reference and ids go
+        const std::string& w = tk[i];
+        if (w.find('=') == std::string::npos) continue;
+        if (w.rfind("cont=", 0) == 0 || w.rfind("reply=", 0) == 0) continue;
+        out += " " + w;
+    }
+    for (size_t i = 0; i < fc.ids.size(); ++i) {
+        out += i ? "," : " ";
+        out += std::to_string(fc.ids[i]);
+    }
+    return out;
 }
 
 }  // namespace basalt::program::serve

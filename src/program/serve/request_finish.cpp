@@ -155,6 +155,71 @@ Flow Request::complete() {
         basalt::log::error("basalt", "%s", ram_msg.c_str());
         std::printf("ERR %s\n", ram_msg.c_str());
     }
+    // basalt fork (tool_choice): the pass stopped for a forced call's opening. The opening goes in here - the
+    // oracle's _continuation names its text, the parser reads it as written and its events go out now - and the
+    // command loop runs the pass that goes on behind this one (commands.cpp): no DONE, the parser stays open.
+    // A cap that leaves the opening no token to answer with ends the reply here, as "length".
+    if (reply_force_stopped && !cancelled && !ram_out && yielded_at < 0 && runtime_.admit_slot < 0) {
+        std::vector<int32_t> extra;
+        std::string terr;
+        for (const std::string& part : tcall::forced_continuation(
+                 reply_forced, reply_cont_ended_thinking, reply_tools->state(), reply_tools->message_prefix(), reply_tail,
+                 reply_force).parts) {
+            std::vector<int32_t> ids_part;
+            if (!runtime_.text_encode(part, /*sp=*/true, {}, {}, ids_part, terr)) {
+                extra.clear();
+                break;
+            }
+            extra.insert(extra.end(), ids_part.begin(), ids_part.end());
+        }
+        const int64_t room = max_new - produced_n;   // the oracle's room_left
+        if (extra.empty()) basalt::log::warn("basalt serve", "a forced call's opening does not tokenize: %s", terr.c_str());
+        else if (room - (int64_t) extra.size() < 1) finish = "length";   // no room for the call: the reply ends here
+        else {
+            feed_written(extra);
+            ForcedCont fc;
+            fc.ids.reserve((size_t) (n + reply_ids.size() + extra.size()));
+            // the prompt as the session holds it, the reply's picks, then the opening
+            for (int64_t i = 0; i < n; ++i) fc.ids.push_back(runtime_.live[(size_t) i]);
+            fc.ids.insert(fc.ids.end(), reply_ids.begin(), reply_ids.end());
+            fc.ids.insert(fc.ids.end(), extra.begin(), extra.end());
+            fc.parser = std::move(reply_tools);
+            fc.prompt_n = n;
+            fc.produced = produced_n + (int64_t) extra.size();   // the oracle counts the opening among the reply's tokens
+            fc.windows = windows;
+            fc.draft_offered = draft_offered;
+            fc.draft_accepted = draft_accepted;
+            fc.hits = dc.hits;
+            fc.lookups = dc.lookups;
+            fc.offloaded = dc.offloaded;
+            fc.reused = resume;
+            fc.read_n = read_n;
+            fc.prompt_ms = prompt_ms;
+            fc.decode_ms = decode_ms;
+            fc.read_ms = read_ms;
+            fc.one_call = reply_one_call;
+            fc.max_new = max_new;
+            fc.line = runtime_.line;
+            fc.ready = true;
+            runtime_.forced_cont = std::move(fc);
+            if (tcall::rt2_trace())
+                std::fprintf(stderr, "rt2: forced call: the pass stops behind %lld picks; %zu tokens of opening go on\n",
+                             (long long) reply_ids.size(), extra.size());
+        }
+    }
+    // basalt fork (tool_choice): a request of two passes reports both - the pass that went on carries the first's
+    // figures (its prompt is the request's own; the opening's tokens count among the reply's, as the oracle counts them)
+    const int64_t gen = produced_n + cont_produced;
+    const int64_t prompt_n = reply_cont ? cont_prompt_n : n;
+    const double prompt_ms_all = reply_cont ? cont_prompt_ms + prompt_ms : prompt_ms;
+    const double decode_ms_all = reply_cont ? cont_decode_ms + decode_ms : decode_ms;
+    const double read_ms_all = reply_cont ? cont_read_ms + read_ms : read_ms;
+    const int64_t drafts_ok = draft_accepted + cont_accepted, drafts_all = draft_offered + cont_offered;
+    const int64_t reused_all = reply_cont ? cont_reused : resume;
+    const int64_t hits_all = dc.hits + cont_hits, lookups_all = dc.lookups + cont_lookups, offloaded_all = dc.offloaded + cont_offloaded;
+    const int64_t read_all = read_n + cont_read_n, windows_all = windows + cont_windows;
+    // the pass that goes on prints the request's DONE and its summary lines, with the two passes' figures
+    const bool goes_on = runtime_.forced_cont.ready;
     if (reply_tools) {   // T2: the parser flushes what it holds - a call cut by the cap is dropped, not text
         const bool capped = finish != nullptr && std::string_view(finish) == "length";
         for (const tcall::Event& ev : reply_tools->finish(capped)) tcall::print_reply_event(ev);
@@ -162,15 +227,15 @@ Flow Request::complete() {
     runtime_.stats_tick(true);   // the request's last counts, ahead of its end
     for (const std::string& l : runtime_.gaps.take_lines()) basalt::log::raw_text(l);   // the last gap warning lines first
     // a request that yields or goes on in a batch slot: its slot prints the summary when the slot ends
-    if (yielded_at < 0 && runtime_.admit_slot < 0)
+    if (!goes_on && yielded_at < 0 && runtime_.admit_slot < 0)
         if (const std::string sum = runtime_.gaps.take_request_summary(slot_b < 0 ? 0 : slot_b); !sum.empty()) basalt::log::raw_text(sum);
     if (!ram_out && yielded_at >= 0) std::printf("YIELDED %d %lld\n", yielded_slot, (long long) yielded_at);
-    if (!ram_out) std::printf("DONE %lld %lld %.1f %.1f %s %lld %lld %lld %lld %lld %lld %lld %.1f %lld %lld %lld %.1f\n",
-                (long long) produced_n,
-                (long long) n, prompt_ms, decode_ms, finish, (long long) draft_accepted, (long long) draft_offered,
-                (long long) resume, (long long) dc.hits, (long long) dc.lookups,
-                (long long) dc.ram_blobs, (long long) dc.file_blobs, dc.file_mb, (long long) read_n,
-                (long long) dc.offloaded, (long long) windows, read_ms);
+    if (!ram_out && !goes_on) std::printf("DONE %lld %lld %.1f %.1f %s %lld %lld %lld %lld %lld %lld %lld %.1f %lld %lld %lld %.1f\n",
+                (long long) gen,
+                (long long) prompt_n, prompt_ms_all, decode_ms_all, finish, (long long) drafts_ok, (long long) drafts_all,
+                (long long) reused_all, (long long) hits_all, (long long) lookups_all,
+                (long long) dc.ram_blobs, (long long) dc.file_blobs, dc.file_mb, (long long) read_all,
+                (long long) offloaded_all, (long long) windows_all, read_ms_all);
     std::fflush(stdout);
     // Drain the main adaptive pipeline once the reply is out. A peer refill can still own an unpublished slot.
     if (!tiers_settle()) {
@@ -178,15 +243,18 @@ Flow Request::complete() {
         return Flow::error;
     }
     if (!runtime_.batch_on()) runtime_.stats_peer_slots();
-    if (cancelled)
+    if (reply_cont)   // basalt fork (tool_choice): both passes' reads (the opening's tokens among them)
+        std::snprintf(read_txt, sizeof(read_txt), "%lld", (long long) read_all);
+    else if (cancelled)
         std::snprintf(read_txt, sizeof(read_txt), "%lld of %lld", (long long) read_n, (long long) fresh);
     else
         std::snprintf(read_txt, sizeof(read_txt), "%lld", (long long) fresh);
     char prompt_txt[256];
     std::snprintf(prompt_txt, sizeof prompt_txt,
                   "prompt %lld tokens = %lld reused + %s read in %.0f ms (%.1f tok/s), net read in %.0f ms (%.1f tok/s)",
-                  (long long) n, (long long) resume, read_txt, prompt_ms, prompt_ms > 0 ? 1000.0 * read_n / prompt_ms : 0.0,
-                  read_ms, read_ms > 0 ? 1000.0 * read_n / read_ms : 0.0);
+                  (long long) prompt_n, (long long) reused_all, read_txt, prompt_ms_all,
+                  prompt_ms_all > 0 ? 1000.0 * read_all / prompt_ms_all : 0.0,
+                  read_ms_all, read_ms_all > 0 ? 1000.0 * read_all / read_ms_all : 0.0);
     bool in_batch = false;
     if (runtime_.admit_slot >= 0) {   // the slots: BADM <slot> <1 = continues in the batch windows | 0 = done>
         bool cont = ram_out ? false : batch_first ? !cancelled && (int64_t) runtime_.live.size() == p
@@ -324,12 +392,15 @@ Flow Request::complete() {
     }
     if (!in_batch) {   // a request that goes on in a batch slot: the slot's end prints its summary
         if (gguard != nullptr) Runtime::log_grammar_counts(*gguard, grammar_resamples);
-        if (first_token_timing && first_token_timing->emitted)
-            basalt::log::info("basalt serve", "%s", first_token_timing->line().c_str());
-        basalt::log::info("basalt serve", "%s, %lld generated in %.0f ms (%.1f tok/s), drafts accepted %lld of %lld, %zu checkpoints%s",
-                          prompt_txt, (long long) produced_n, decode_ms, decode_ms > 0 ? 1000.0 * produced_n / decode_ms : 0.0,
-                          (long long) draft_accepted, (long long) draft_offered, runtime_.checks.size(), cancelled ? " (cancelled)" : "");
-        report_request(dc);
+        report_request(dc);   // the decode's expert counts: each pass its own
+        if (!goes_on) {
+            if (first_token_timing && first_token_timing->emitted)
+                basalt::log::info("basalt serve", "%s", first_token_timing->line().c_str());
+            basalt::log::info("basalt serve", "%s, %lld generated in %.0f ms (%.1f tok/s), drafts accepted %lld of %lld, %zu checkpoints%s%s",
+                              prompt_txt, (long long) gen, decode_ms_all, decode_ms_all > 0 ? 1000.0 * gen / decode_ms_all : 0.0,
+                              (long long) drafts_ok, (long long) drafts_all, runtime_.checks.size(), cancelled ? " (cancelled)" : "",
+                              reply_cont ? " (two passes: a forced call's opening went in between)" : "");
+        }
     }
 
     return Flow::next;

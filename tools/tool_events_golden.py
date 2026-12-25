@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 from tool_events_cases import SECTIONS  # noqa: E402
-from tool_events_common import parse_primitive  # noqa: E402
+from tool_events_common import parse_primitive, primitive_error  # noqa: E402
 
 
 def main():
@@ -26,9 +26,13 @@ def main():
     cases = []
     for add in SECTIONS:
         add(cases)
-    # the primitives resolve right here: expect becomes the oracle's answer
+    # the primitives resolve right here: expect becomes the oracle's answer; a refusal its text
     for c in cases:
-        if c["kind"] == "primitive" and not c["error"]:
+        if c["kind"] != "primitive":
+            continue
+        if c["error"]:
+            c["error_text"] = primitive_error(c["fn"], c["args"])
+        else:
             c["expect"] = parse_primitive(c["fn"], c["args"])
     fixture = {"oracle": "serve " + ROOT.name, "cases": cases}
     Path(out).write_text(json.dumps(fixture, ensure_ascii=False, indent=1), encoding="utf-8")
