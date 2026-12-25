@@ -48,6 +48,62 @@ inline std::string flatten_content(const nlohmann::json & content, std::string &
     return {};
 }
 
+// The template context of a history tool call: function.name (a non-empty
+// string) and function.arguments as a mapping - the oracle's shape at the
+// template (openai_to_messages + _checked_tool_call in serve/frontend.py).
+// The wire format's arguments is a JSON string: it is deserialized here (an
+// unparsable string is history like any other - it rides as written, so the
+// model sees what it sent); whatever is still not a mapping is wrapped as
+// {"arguments": ...}. The call's other fields (type, id) ride as given -
+// only "function" is rebuilt.
+inline nlohmann::ordered_json normalized_tool_calls(const nlohmann::json & tool_calls,
+                                                    std::string & err) {
+    nlohmann::ordered_json out = nlohmann::ordered_json::array();
+    for (const auto & c : tool_calls) {
+        if (!c.is_object()) {
+            err = "tool_calls must be a list of objects";
+            return {};
+        }
+        const nlohmann::json & fn = c.contains("function") ? c["function"] : c;
+        if (!fn.is_object()) {
+            err = "tool_calls must be a list of objects (each with a \"function\" object)";
+            return {};
+        }
+        if (!fn.contains("name") || !fn["name"].is_string() || fn["name"].get<std::string>().empty()) {
+            err = "each tool call must have a string name";
+            return {};
+        }
+        nlohmann::ordered_json nf;
+        nf["name"] = fn["name"];
+        nlohmann::json args = fn.contains("arguments") ? fn["arguments"] : nlohmann::json();
+        if (args.is_null()) {
+            nf["arguments"] = nlohmann::ordered_json::object();
+        } else if (args.is_string()) {
+            const std::string raw = args.get<std::string>();
+            nlohmann::json parsed = raw.find_first_not_of(" \t\r\n\f\v") == std::string::npos
+                                        ? nlohmann::json::object()
+                                        : nlohmann::json::parse(raw, nullptr, /*allow_exceptions=*/false);
+            if (parsed.is_discarded()) parsed = std::move(args); // unparsable: as written
+            if (parsed.is_object()) nf["arguments"] = nlohmann::ordered_json(std::move(parsed));
+            else {
+                nlohmann::ordered_json wrapped;
+                wrapped["arguments"] = std::move(parsed);
+                nf["arguments"] = std::move(wrapped);
+            }
+        } else if (args.is_object()) {
+            nf["arguments"] = nlohmann::ordered_json(std::move(args));
+        } else {
+            nlohmann::ordered_json wrapped;
+            wrapped["arguments"] = std::move(args);
+            nf["arguments"] = std::move(wrapped);
+        }
+        nlohmann::ordered_json call = c;
+        call["function"] = std::move(nf);
+        out.push_back(std::move(call));
+    }
+    return out;
+}
+
 // The rendered prompt from an MSG payload: {"messages": [...], "tools": [...]?,
 // "add_generation_prompt": bool?, "kwargs": {name: value}?}.  Throws on a bad
 // shape or an unsupported template construct (fail-closed, the python oracle's
@@ -69,7 +125,17 @@ inline std::string render_chat(const std::string & template_src,
             if (!err.empty()) throw std::runtime_error("message " + m["role"].get<std::string>() + ": " + err);
             nm["content"] = text;
         }
-        if (m.contains("tool_calls") && !m["tool_calls"].is_null()) nm["tool_calls"] = m["tool_calls"];
+        // python: if m.get("tool_calls") - an empty list rides as absent
+        if (m.contains("tool_calls") && !m["tool_calls"].is_null() && !m["tool_calls"].empty()) {
+            if (!m["tool_calls"].is_array())
+                throw std::runtime_error("message " + m["role"].get<std::string>() +
+                                         ": tool_calls must be a list of objects");
+            std::string terr;
+            auto calls = normalized_tool_calls(m["tool_calls"], terr);
+            if (!terr.empty())
+                throw std::runtime_error("message " + m["role"].get<std::string>() + ": " + terr);
+            nm["tool_calls"] = std::move(calls);
+        }
         if (m.contains("name")) nm["name"] = m["name"];
         if (m.contains("tool_call_id")) nm["tool_call_id"] = m["tool_call_id"];
         msgs.push_back(std::move(nm));

@@ -379,6 +379,16 @@ target_include_directories(reply_text_test PRIVATE include)
 target_link_libraries(reply_text_test PRIVATE warnings)
 basalt_cpu_test(NAME reply_text_test COMMAND reply_text_test)
 set_tests_properties(reply_text_test PROPERTIES TIMEOUT 60)
+
+# the MSG render's tool-call arguments normalization: a history call rides the wire with
+# function.arguments as a JSON string, templates raise on a non-mapping (Gemma-4 among them);
+# the oracle normalizes before rendering (openai_to_messages + _checked_tool_call) - the cases
+# pin every wire shape rendering through the mapping branch (CPU only)
+add_executable(tool_args_render_test tests/program/tool_args_render_test.cpp)
+target_include_directories(tool_args_render_test PRIVATE src src/program vendor/minja/include vendor/minja)
+target_link_libraries(tool_args_render_test PRIVATE warnings)
+basalt_cpu_test(NAME tool_args_render_test COMMAND tool_args_render_test)
+set_tests_properties(tool_args_render_test PROPERTIES TIMEOUT 60)
 # the room of a KV floor on a card of the elastic KV and the cache cut that makes it: pool_floor_room.hpp (CPU only)
 add_executable(pool_floor_room_test tests/program/pool_floor_room_test.cpp)
 target_include_directories(pool_floor_room_test PRIVATE src/models/qwen4exp/serve include)
