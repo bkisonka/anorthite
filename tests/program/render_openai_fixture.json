@@ -1,10 +1,10 @@
 {
- "gemma_like_template": "{{- bos_token -}}\n{%- if tools or (messages and messages[0]['role'] in ['system', 'developer']) -%}\n<|turn>system\n{%- if messages and messages[0]['role'] in ['system', 'developer'] -%}{{- messages[0]['content'] | trim -}}{%- endif -%}\n{%- for tool in tools -%}\n<|tool>declaration:{{- tool['function']['name'] -}}{description:<|\"|>{{- tool['function']['description'] -}}<|\"|>\n    {%- set params = tool['function']['parameters'] -%}\n    {%- if params -%}\n        ,parameters:{\n        {%- if params['properties'] -%}\n            properties:{ {%- for key, value in params['properties'] | dictsort -%}{{- key -}}:{type:<|\"|>{{- value['type'] | upper -}}<|\"|>}{%- if not loop.last -%},{%- endif -%}{%- endfor -%} },\n        {%- endif -%}\n        {%- if params['required'] -%}\n            required:[{%- for item in params['required'] -%}<|\"|>{{- item -}}<|\"|>{%- if not loop.last -%},{%- endif -%}{%- endfor -%}],\n        {%- endif -%}\n        {%- if params['type'] -%}type:<|\"|>{{- params['type'] | upper -}}<|\"|>{%- endif -%}\n        }\n    {%- endif -%}<tool|>\n{%- endfor -%}\n<turn|>\n{%- endif -%}\n{%- set loop_messages = messages[1:] if messages and messages[0]['role'] in ['system', 'developer'] else messages -%}\n{%- set ns_turn = namespace(last_user_idx=-1) -%}\n{%- for i in range(loop_messages | length) -%}{%- if loop_messages[i]['role'] == 'user' -%}{%- set ns_turn.last_user_idx = i -%}{%- endif -%}{%- endfor -%}\n{%- for message in loop_messages -%}\n{%- if message['role'] != 'tool' -%}\n{%- set role = 'model' if message['role'] == 'assistant' else message['role'] -%}\n<|turn>{{- role -}}\n{%- set thinking_text = message.get('reasoning') or message.get('reasoning_content') -%}\n{%- set thinking_gate = (loop.index0 > ns_turn.last_user_idx) or (preserve_thinking and message.get('tool_calls')) -%}\n{%- if thinking_text and thinking_gate -%}\n<|channel>thought\n{{- thinking_text -}}\n<channel|>\n{%- endif -%}\n{%- if message.get('tool_calls') -%}\n    {%- for tool_call in message.get('tool_calls') -%}\n        {%- set function = tool_call['function'] -%}\n        <|tool_call>call:{{- function['name'] -}}{\n        {%- if function['arguments'] is mapping -%}\n            {%- set ns_args = namespace(found_first=false) -%}\n            {%- for key, value in function['arguments'] | dictsort -%}\n                {%- if ns_args.found_first -%},{%- endif -%}\n                {%- set ns_args.found_first = true -%}\n                {{- key -}}:{{- value | tojson -}}\n            {%- endfor -%}\n        {%- elif function['arguments'] is none -%}\n        {%- else -%}\n            {{- raise_exception(\"chat_template: tool_calls[].function.arguments must be a JSON object (mapping), not a string. Deserialize arguments before passing to the template.\") -}}\n        {%- endif -%}}<tool_call|>\n    {%- endfor -%}\n    {%- set ns_scan = namespace(stopped=false) -%}\n    {%- for k in range(loop.index0 + 1, loop_messages | length) -%}\n        {%- if ns_scan.stopped -%}\n        {%- elif loop_messages[k]['role'] != 'tool' -%}\n            {%- set ns_scan.stopped = true -%}\n        {%- else -%}\n            {%- set follow = loop_messages[k] -%}\n            {%- set ns_tname = namespace(name=follow.get('name') or 'unknown') -%}\n            {%- for tc in message.get('tool_calls') -%}\n                {%- if tc.get('id') == follow.get('tool_call_id') -%}{%- set ns_tname.name = tc['function']['name'] -%}{%- endif -%}\n            {%- endfor -%}\n            <|tool_response>response:{{- ns_tname.name -}}{value:<|\"|>{{- follow.get('content') -}}<|\"|>}<tool_response|>\n        {%- endif -%}\n    {%- endfor -%}\n{%- endif -%}\n{%- if message.get('content') is string -%}\n    {%- if role == 'model' -%}{{- message['content'] | trim -}}{%- else -%}{{- message['content'] | trim -}}{%- endif -%}\n{%- elif message.get('content') is sequence -%}\n    {%- for item in message['content'] -%}{%- if item.get('type') == 'text' -%}{{- item['text'] | trim -}}{%- endif -%}{%- endfor -%}\n{%- endif -%}\n<turn|>\n{%- endif -%}\n{%- endfor -%}\n{%- if add_generation_prompt -%}<|turn>model\n{%- endif -%}",
+ "gemma_like_template": "{{- bos_token -}}\n{%- set ns = namespace(prev_message_type=None, prev_non_tool_role=None) -%}\n{%- set loop_messages = messages -%}\n{%- set enable_thinking = enable_thinking | default(false) -%}\n{%- set preserve_thinking = preserve_thinking | default(false) -%}\n{%- if enable_thinking or tools or (messages and messages[0]['role'] in ['system', 'developer']) -%}\n<|turn>system\n{%- if enable_thinking -%}\n<|think|>\n{%- set ns.prev_message_type = 'think' -%}\n{%- endif -%}\n{%- if messages and messages[0]['role'] in ['system', 'developer'] -%}{{- messages[0]['content'] | trim -}}{%- set loop_messages = messages[1:] -%}{%- endif -%}\n{%- if tools -%}\n    {%- for tool in tools -%}\n<|tool>declaration:{{- tool['function']['name'] -}}{description:<|\"|>{{- tool['function']['description'] -}}<|\"|>\n        {%- set params = tool['function']['parameters'] -%}\n        {%- if params -%}\n            ,parameters:{\n            {%- if params['properties'] -%}\n                properties:{ {%- for key, value in params['properties'] | dictsort -%}{{- key -}}:{type:<|\"|>{{- value['type'] | upper -}}<|\"|>}{%- if not loop.last -%},{%- endif -%}{%- endfor -%} },\n            {%- endif -%}\n            {%- if params['required'] -%}\n                required:[{%- for item in params['required'] -%}<|\"|>{{- item -}}<|\"|>{%- if not loop.last -%},{%- endif -%}{%- endfor -%}],\n            {%- endif -%}\n            {%- if params['type'] -%}type:<|\"|>{{- params['type'] | upper -}}<|\"|>{%- endif -%}\n            }\n        {%- endif -%}<tool|>\n    {%- endfor -%}\n    {%- set ns.prev_message_type = 'tool' -%}\n{%- endif -%}\n<turn|>\n{%- endif -%}\n{%- set ns_turn = namespace(last_user_idx=-1) -%}\n{%- for i in range(loop_messages | length) -%}{%- if loop_messages[i]['role'] == 'user' -%}{%- set ns_turn.last_user_idx = i -%}{%- endif -%}{%- endfor -%}\n{%- for message in loop_messages -%}\n    {%- if message['role'] != 'tool' -%}\n        {%- set ns.prev_message_type = None -%}\n        {%- set role = 'model' if message['role'] == 'assistant' else message['role'] -%}\n        {%- set continue_same_model_turn = (role == 'model' and ns.prev_non_tool_role == 'assistant') -%}\n        {%- if not continue_same_model_turn -%}\n<|turn>{{- role -}}\n        {%- endif -%}\n        {%- set thinking_text = message.get('reasoning') or message.get('reasoning_content') -%}\n        {%- set thinking_gate = (loop.index0 > ns_turn.last_user_idx) or (preserve_thinking and message.get('tool_calls')) -%}\n        {%- if thinking_text and thinking_gate -%}\n<|channel>thought\n{{- thinking_text -}}\n<channel|>\n        {%- endif -%}\n        {%- if message.get('tool_calls') -%}\n            {%- for tool_call in message.get('tool_calls') -%}\n                {%- set function = tool_call['function'] -%}\n<|tool_call>call:{{- function['name'] -}}{\n                {%- if function['arguments'] is mapping -%}\n                    {%- set ns_args = namespace(found_first=false) -%}\n                    {%- for key, value in function['arguments'] | dictsort -%}\n                        {%- if ns_args.found_first -%},{%- endif -%}\n                        {%- set ns_args.found_first = true -%}\n                        {{- key -}}:{{- value | tojson -}}\n                    {%- endfor -%}\n                {%- elif function['arguments'] is none -%}\n                {%- else -%}\n                    {{- raise_exception(\"chat_template: tool_calls[].function.arguments must be a JSON object (mapping), not a string. Deserialize arguments before passing to the template.\") -}}\n                {%- endif -%}}<tool_call|>\n            {%- endfor -%}\n            {%- set ns.prev_message_type = 'tool_call' -%}\n        {%- endif -%}\n        {%- set ns_tr_out = namespace(flag=false) -%}\n        {%- if message.get('tool_calls') -%}\n            {%- set ns_tool_scan = namespace(stopped=false) -%}\n            {%- for k in range(loop.index0 + 1, loop_messages | length) -%}\n                {%- if ns_tool_scan.stopped -%}\n                {%- elif loop_messages[k]['role'] != 'tool' -%}\n                    {%- set ns_tool_scan.stopped = true -%}\n                {%- else -%}\n                    {%- set follow = loop_messages[k] -%}\n                    {%- set ns_tname = namespace(name=follow.get('name') or 'unknown') -%}\n                    {%- for tc in message.get('tool_calls') -%}\n                        {%- if tc.get('id') == follow.get('tool_call_id') -%}{%- set ns_tname.name = tc['function']['name'] -%}{%- endif -%}\n                    {%- endfor -%}\n                    {%- set tool_body = follow.get('content') -%}\n                    {%- if tool_body is string -%}\n<|tool_response>response:{{- ns_tname.name -}}{value:<|\"|>{{- tool_body -}}<|\"|>}<tool_response|>\n                    {%- elif tool_body is sequence and tool_body is not string -%}\n                        {%- set ns_txt = namespace(s='') -%}\n                        {%- for part in tool_body -%}{%- if part.get('type') == 'text' -%}{%- set ns_txt.s = ns_txt.s + (part.get('text') | default('')) -%}{%- endif -%}{%- endfor -%}\n<|tool_response>response:{{- ns_tname.name -}}{value:<|\"|>{{- ns_txt.s -}}<|\"|>}<tool_response|>\n                    {%- else -%}\n<|tool_response>response:{{- ns_tname.name -}}{value:<|\"|>{{- tool_body -}}<|\"|>}<tool_response|>\n                    {%- endif -%}\n                    {%- set ns_tr_out.flag = true -%}\n                    {%- set ns.prev_message_type = 'tool_response' -%}\n                {%- endif -%}\n            {%- endfor -%}\n        {%- endif -%}\n        {%- set captured_content -%}\n            {%- if message.get('content') is string -%}\n                {%- if role == 'model' -%}{{- message['content'] | trim -}}{%- else -%}{{- message['content'] | trim -}}{%- endif -%}\n            {%- elif message.get('content') is sequence -%}\n                {%- for item in message['content'] -%}{%- if item.get('type') == 'text' -%}{{- item['text'] | trim -}}{%- endif -%}{%- endfor -%}\n            {%- endif -%}\n        {%- endset -%}\n        {{- captured_content -}}\n        {%- set has_content = captured_content | trim | length > 0 -%}\n        {%- set next_nt = namespace(role=None, found=false) -%}\n        {%- for j in range(loop.index0 + 1, loop_messages | length) -%}\n            {%- if not next_nt.found -%}\n                {%- if loop_messages[j]['role'] != 'tool' -%}\n                    {%- set next_nt.role = loop_messages[j]['role'] -%}\n                    {%- set next_nt.found = true -%}\n                {%- endif -%}\n            {%- endif -%}\n        {%- endfor -%}\n        {%- set continues_into_next = (role == 'model' and next_nt.role == 'assistant' and (not message.get('tool_calls') or ns_tr_out.flag)) -%}\n        {%- if ns.prev_message_type == 'tool_call' and not ns_tr_out.flag -%}\n<|tool_response>\n        {%- elif continues_into_next -%}\n        {%- elif not (ns_tr_out.flag and not has_content and not next_nt.found) -%}\n<turn|>\n        {%- endif -%}\n        {%- set ns.prev_non_tool_role = message['role'] -%}\n    {%- endif -%}\n{%- endfor -%}\n{%- if add_generation_prompt -%}\n    {%- if ns.prev_message_type != 'tool_response' and ns.prev_message_type != 'tool_call' -%}\n<|turn>model\n        {%- if not enable_thinking -%}\n<|channel>thought\n<channel|>\n        {%- endif -%}\n    {%- elif ns.prev_message_type == 'tool_response' and enable_thinking -%}\n<|channel>thought\n    {%- endif -%}\n{%- endif -%}",
  "cases": [
   {
-   "name": "e01_user_only/default/wrapped",
+   "name": "e01_user_only/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -18,9 +18,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e01_user_only/default/flat",
+   "name": "e01_user_only/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -34,9 +34,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e01_user_only/gemma_like/wrapped",
+   "name": "e01_user_only/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -46,13 +46,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
    "oracle_error": ""
   },
   {
-   "name": "e02_tools_wire_order/default/wrapped",
+   "name": "e02_tools_wire_order/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -101,9 +101,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e02_tools_wire_order/default/flat",
+   "name": "e02_tools_wire_order/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -152,9 +152,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e02_tools_wire_order/gemma_like/wrapped",
+   "name": "e02_tools_wire_order/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -199,13 +199,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|><|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
    "oracle_error": ""
   },
   {
-   "name": "e03_single_call/default/wrapped",
+   "name": "e03_single_call/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -277,9 +277,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e03_single_call/default/flat",
+   "name": "e03_single_call/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -351,9 +351,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e03_single_call/gemma_like/wrapped",
+   "name": "e03_single_call/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -421,13 +421,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><|channel>thought",
    "oracle_error": ""
   },
   {
-   "name": "e04_parallel_reversed/default/wrapped",
+   "name": "e04_parallel_reversed/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -512,9 +512,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e04_parallel_reversed/default/flat",
+   "name": "e04_parallel_reversed/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -599,9 +599,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e04_parallel_reversed/gemma_like/wrapped",
+   "name": "e04_parallel_reversed/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -682,13 +682,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_time{}<tool_call|><|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_time{value:<|\"|>12:00<|\"|>}<tool_response|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_time{}<tool_call|><|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_time{value:<|\"|>12:00<|\"|>}<tool_response|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><|channel>thought",
    "oracle_error": ""
   },
   {
-   "name": "e05_developer_role/default/wrapped",
+   "name": "e05_developer_role/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -741,9 +741,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e05_developer_role/default/flat",
+   "name": "e05_developer_role/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -796,9 +796,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e05_developer_role/gemma_like/wrapped",
+   "name": "e05_developer_role/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -847,13 +847,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
    "oracle_error": ""
   },
   {
-   "name": "e06_reasoning_content/default/wrapped",
+   "name": "e06_reasoning_content/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -926,9 +926,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e06_reasoning_content/default/flat",
+   "name": "e06_reasoning_content/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -1001,9 +1001,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e06_reasoning_content/gemma_like/wrapped",
+   "name": "e06_reasoning_content/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -1072,13 +1072,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|channel>thoughtНужно вызвать get_weather.<channel|><|tool_call>call:get_weather{city:\"Москва\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|channel>thoughtНужно вызвать get_weather.<channel|><|tool_call>call:get_weather{city:\"Москва\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><|channel>thought",
    "oracle_error": ""
   },
   {
-   "name": "e07_no_ids/default/wrapped",
+   "name": "e07_no_ids/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -1149,9 +1149,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e07_no_ids/default/flat",
+   "name": "e07_no_ids/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -1222,9 +1222,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e07_no_ids/gemma_like/wrapped",
+   "name": "e07_no_ids/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -1291,13 +1291,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><|channel>thought",
    "oracle_error": ""
   },
   {
-   "name": "e08_unparsable_args/default/wrapped",
+   "name": "e08_unparsable_args/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -1369,9 +1369,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e08_unparsable_args/default/flat",
+   "name": "e08_unparsable_args/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -1443,9 +1443,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e08_unparsable_args/gemma_like/wrapped",
+   "name": "e08_unparsable_args/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -1513,13 +1513,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{arguments:\"{\\\"city\\\": \\\"Моск\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>error: bad json<|\"|>}<tool_response|><turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{arguments:\"{\\\"city\\\": \\\"Моск\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>error: bad json<|\"|>}<tool_response|><|channel>thought",
    "oracle_error": ""
   },
   {
-   "name": "e09_flat_tools/default/wrapped",
+   "name": "e09_flat_tools/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -1562,9 +1562,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e09_flat_tools/default/flat",
+   "name": "e09_flat_tools/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -1607,9 +1607,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e09_flat_tools/gemma_like/wrapped",
+   "name": "e09_flat_tools/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -1648,13 +1648,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|><|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
    "oracle_error": ""
   },
   {
-   "name": "e10_content_parts/default/wrapped",
+   "name": "e10_content_parts/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -1750,9 +1750,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e10_content_parts/default/flat",
+   "name": "e10_content_parts/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -1848,9 +1848,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e10_content_parts/gemma_like/wrapped",
+   "name": "e10_content_parts/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -1942,13 +1942,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно<|\"|>}<tool_response|>Смотрю.<turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно<|\"|>}<tool_response|>Смотрю.<turn|><|channel>thought",
    "oracle_error": ""
   },
   {
-   "name": "e11_mcp_inputschema/default/wrapped",
+   "name": "e11_mcp_inputschema/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -1979,9 +1979,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e11_mcp_inputschema/default/flat",
+   "name": "e11_mcp_inputschema/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -2012,9 +2012,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e11_mcp_inputschema/gemma_like/wrapped",
+   "name": "e11_mcp_inputschema/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -2041,13 +2041,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>}},type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|><|tool>declaration:get_weather{description:<|\"|>Погода<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>}},type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
    "oracle_error": ""
   },
   {
-   "name": "e12_empty_args_string/default/wrapped",
+   "name": "e12_empty_args_string/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -2119,9 +2119,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e12_empty_args_string/default/flat",
+   "name": "e12_empty_args_string/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -2193,9 +2193,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e12_empty_args_string/gemma_like/wrapped",
+   "name": "e12_empty_args_string/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -2263,13 +2263,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_time{}<tool_call|><|tool_response>response:get_time{value:<|\"|>12:00<|\"|>}<tool_response|><turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_time{}<tool_call|><|tool_response>response:get_time{value:<|\"|>12:00<|\"|>}<tool_response|><|channel>thought",
    "oracle_error": ""
   },
   {
-   "name": "e13_argument_order/default/wrapped",
+   "name": "e13_argument_order/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -2341,9 +2341,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e13_argument_order/default/flat",
+   "name": "e13_argument_order/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -2415,9 +2415,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e13_argument_order/gemma_like/wrapped",
+   "name": "e13_argument_order/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -2485,13 +2485,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{c:[1, 2.5, true, null],city:\"Москва\",days:2,s:\"кавычки \\\" и \\n и ▁\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>ок<|\"|>}<tool_response|><turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{c:[1, 2.5, true, null],city:\"Москва\",days:2,s:\"кавычки \\\" и \\n и ▁\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>ок<|\"|>}<tool_response|><|channel>thought",
    "oracle_error": ""
   },
   {
-   "name": "e14_thinking_off/default/wrapped",
+   "name": "e14_thinking_off/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -2542,9 +2542,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e14_thinking_off/default/flat",
+   "name": "e14_thinking_off/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -2595,9 +2595,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e14_thinking_off/gemma_like/wrapped",
+   "name": "e14_thinking_off/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -2644,13 +2644,13 @@
    "kwargs": {
     "enable_thinking": false
    },
-   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "expect": "<bos><|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|channel>thought\n<channel|>",
    "oracle_error": ""
   },
   {
-   "name": "e15_extra_keys_kept/default/wrapped",
+   "name": "e15_extra_keys_kept/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -2690,9 +2690,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e15_extra_keys_kept/default/flat",
+   "name": "e15_extra_keys_kept/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -2732,9 +2732,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e15_extra_keys_kept/gemma_like/wrapped",
+   "name": "e15_extra_keys_kept/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -2770,13 +2770,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|><|tool>declaration:get_weather{description:<|\"|>Погода<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
    "oracle_error": ""
   },
   {
-   "name": "e16_tool_without_parameters/default/wrapped",
+   "name": "e16_tool_without_parameters/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -2799,9 +2799,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e16_tool_without_parameters/default/flat",
+   "name": "e16_tool_without_parameters/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -2824,9 +2824,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e16_tool_without_parameters/gemma_like/wrapped",
+   "name": "e16_tool_without_parameters/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -2845,13 +2845,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>system<|tool>declaration:ping{description:<|\"|>Пинг<|\"|><tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|><|tool>declaration:ping{description:<|\"|>Пинг<|\"|><tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model",
    "oracle_error": ""
   },
   {
-   "name": "e17_three_calls_shuffled/default/wrapped",
+   "name": "e17_three_calls_shuffled/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -2945,9 +2945,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e17_three_calls_shuffled/default/flat",
+   "name": "e17_three_calls_shuffled/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -3041,9 +3041,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e17_three_calls_shuffled/gemma_like/wrapped",
+   "name": "e17_three_calls_shuffled/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -3133,13 +3133,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"a\"}<tool_call|><|tool_call>call:get_time{}<tool_call|><|tool_call>call:get_weather{city:\"b\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>a: солнце<|\"|>}<tool_response|><|tool_response>response:get_time{value:<|\"|>03:00<|\"|>}<tool_response|><|tool_response>response:get_weather{value:<|\"|>b: дождь<|\"|>}<tool_response|><turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|><|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"a\"}<tool_call|><|tool_call>call:get_time{}<tool_call|><|tool_call>call:get_weather{city:\"b\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>a: солнце<|\"|>}<tool_response|><|tool_response>response:get_time{value:<|\"|>03:00<|\"|>}<tool_response|><|tool_response>response:get_weather{value:<|\"|>b: дождь<|\"|>}<tool_response|><|channel>thought",
    "oracle_error": ""
   },
   {
-   "name": "e18_assistant_text_before_call/default/wrapped",
+   "name": "e18_assistant_text_before_call/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -3207,9 +3207,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e18_assistant_text_before_call/default/flat",
+   "name": "e18_assistant_text_before_call/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -3277,9 +3277,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e18_assistant_text_before_call/gemma_like/wrapped",
+   "name": "e18_assistant_text_before_call/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -3343,13 +3343,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"a\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>a: солнце<|\"|>}<tool_response|>Смотрю погоду.<turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|><|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"a\"}<tool_call|><|tool_response>response:get_weather{value:<|\"|>a: солнце<|\"|>}<tool_response|>Смотрю погоду.<turn|><|channel>thought",
    "oracle_error": ""
   },
   {
-   "name": "e19_null_tool_content/default/wrapped",
+   "name": "e19_null_tool_content/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -3417,9 +3417,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e19_null_tool_content/default/flat",
+   "name": "e19_null_tool_content/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -3487,9 +3487,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e19_null_tool_content/gemma_like/wrapped",
+   "name": "e19_null_tool_content/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -3553,13 +3553,13 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_time{}<tool_call|><|tool_response>response:get_time{value:<|\"|><|\"|>}<tool_response|><turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|><|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_time{}<tool_call|><|tool_response>response:get_time{value:<|\"|><|\"|>}<tool_response|><|channel>thought",
    "oracle_error": ""
   },
   {
-   "name": "e20_late_system/default/wrapped",
+   "name": "e20_late_system/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
    "request": {
     "messages": [
      {
@@ -3631,9 +3631,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e20_late_system/default/flat",
+   "name": "e20_late_system/default/base",
    "template": "default",
-   "shape": "flat",
+   "dialect": "base",
    "request": {
     "messages": [
      {
@@ -3705,9 +3705,9 @@
    "oracle_error": ""
   },
   {
-   "name": "e20_late_system/gemma_like/wrapped",
+   "name": "e20_late_system/gemma_like/gemma4",
    "template": "gemma_like",
-   "shape": "wrapped",
+   "dialect": "gemma4",
    "request": {
     "messages": [
      {
@@ -3775,13 +3775,2521 @@
     ]
    },
    "kwargs": {},
-   "expect": "<|turn>system<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_time{}<tool_call|><|tool_response>response:get_time{value:<|\"|>12:00<|\"|>}<tool_response|><turn|><|turn>userВторое системное.<turn|><|turn>model",
+   "expect": "<bos><|turn>system<|think|><|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_time{}<tool_call|><|tool_response>response:get_time{value:<|\"|>12:00<|\"|>}<tool_response|><turn|><|turn>userВторое системное.<turn|><|turn>model",
    "oracle_error": ""
   },
   {
-   "name": "e21_late_system_kept/default/wrapped/late",
+   "name": "setting_none/default/qwen",
    "template": "default",
-   "shape": "wrapped",
+   "dialect": "qwen",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "none"
+   },
+   "expect": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_none/default/base",
+   "template": "default",
+   "dialect": "base",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "none"
+   },
+   "expect": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_none/gemma_like/gemma4",
+   "template": "gemma_like",
+   "dialect": "gemma4",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "none"
+   },
+   "expect": "<bos><|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|>",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_off/default/qwen",
+   "template": "default",
+   "dialect": "qwen",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "off"
+   },
+   "expect": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_off/default/base",
+   "template": "default",
+   "dialect": "base",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "off"
+   },
+   "expect": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_off/gemma_like/gemma4",
+   "template": "gemma_like",
+   "dialect": "gemma4",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "off"
+   },
+   "expect": "<bos><|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|>",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_low/default/qwen",
+   "template": "default",
+   "dialect": "qwen",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "low"
+   },
+   "expect": "<|im_start|>system\nReasoning effort is set to low. Keep your thinking brief and focused, moving directly to the conclusion without unnecessary elaboration.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_low/default/base",
+   "template": "default",
+   "dialect": "base",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "low"
+   },
+   "expect": "<|im_start|>system\nReasoning effort is set to low. Keep your thinking brief and focused, moving directly to the conclusion without unnecessary elaboration.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_low/gemma_like/gemma4",
+   "template": "gemma_like",
+   "dialect": "gemma4",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "low"
+   },
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><|channel>thought",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_medium/default/qwen",
+   "template": "default",
+   "dialect": "qwen",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "medium"
+   },
+   "expect": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_medium/default/base",
+   "template": "default",
+   "dialect": "base",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "medium"
+   },
+   "expect": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_medium/gemma_like/gemma4",
+   "template": "gemma_like",
+   "dialect": "gemma4",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "medium"
+   },
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><|channel>thought",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_high/default/qwen",
+   "template": "default",
+   "dialect": "qwen",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "high"
+   },
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_high/default/base",
+   "template": "default",
+   "dialect": "base",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "high"
+   },
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_high/gemma_like/gemma4",
+   "template": "gemma_like",
+   "dialect": "gemma4",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "high"
+   },
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><|channel>thought",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_xhigh/default/qwen",
+   "template": "default",
+   "dialect": "qwen",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "xhigh"
+   },
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_xhigh/default/base",
+   "template": "default",
+   "dialect": "base",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "xhigh"
+   },
+   "expect": "",
+   "oracle_error": "TemplateRequestError: Unexpected reasoning effort max. Supported types are xhigh (default), medium, and low."
+  },
+  {
+   "name": "setting_xhigh/gemma_like/gemma4",
+   "template": "gemma_like",
+   "dialect": "gemma4",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "xhigh"
+   },
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><|channel>thought",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_max/default/qwen",
+   "template": "default",
+   "dialect": "qwen",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "max"
+   },
+   "expect": "<|im_start|>system\nReasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer.\n\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_max/default/base",
+   "template": "default",
+   "dialect": "base",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "max"
+   },
+   "expect": "",
+   "oracle_error": "TemplateRequestError: Unexpected reasoning effort max. Supported types are xhigh (default), medium, and low."
+  },
+  {
+   "name": "setting_max/gemma_like/gemma4",
+   "template": "gemma_like",
+   "dialect": "gemma4",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "max"
+   },
+   "expect": "<bos><|turn>system<|think|>Ты помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|><|channel>thought",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_minimal/default/qwen",
+   "template": "default",
+   "dialect": "qwen",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "minimal"
+   },
+   "expect": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"type\": \"function\", \"function\": {\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}}\n{\"type\": \"function\", \"function\": {\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_minimal/default/base",
+   "template": "default",
+   "dialect": "base",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "minimal"
+   },
+   "expect": "<|im_start|>system\n# Tools\n\nYou have access to the following functions:\n\n<tools>\n{\"name\": \"get_weather\", \"description\": \"Погода в городе\", \"parameters\": {\"type\": \"object\", \"properties\": {\"city\": {\"type\": \"string\", \"description\": \"Город\"}, \"days\": {\"type\": \"integer\"}}, \"required\": [\"city\"]}}\n{\"name\": \"get_time\", \"description\": \"Текущее время\", \"parameters\": {\"type\": \"object\", \"properties\": {}}}\n</tools>\n\nIf you choose to call a function ONLY reply in the following format with NO suffix:\n\n<tool_call>\n<function=example_function_name>\n<parameter=example_parameter_1>\nvalue_1\n</parameter>\n<parameter=example_parameter_2>\nThis is the value for the second parameter\nthat can span\nmultiple lines\n</parameter>\n</function>\n</tool_call>\n\n<IMPORTANT>\nReminder:\n- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags\n- Required parameters MUST be specified\n- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after\n- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls\n</IMPORTANT>\n\nТы помощник.<|im_end|>\n<|im_start|>user\nПогода в Москве на 2 дня и время?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n<tool_call>\n<function=get_weather>\n<parameter=city>\nМосква\n</parameter>\n<parameter=days>\n2\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nсолнечно, +25\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_minimal/gemma_like/gemma4",
+   "template": "gemma_like",
+   "dialect": "gemma4",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "minimal"
+   },
+   "expect": "<bos><|turn>systemТы помощник.<|tool>declaration:get_weather{description:<|\"|>Погода в городе<|\"|>,parameters:{properties:{city:{type:<|\"|>STRING<|\"|>},days:{type:<|\"|>INTEGER<|\"|>}},required:[<|\"|>city<|\"|>],type:<|\"|>OBJECT<|\"|>}<tool|><|tool>declaration:get_time{description:<|\"|>Текущее время<|\"|>,parameters:{type:<|\"|>OBJECT<|\"|>}<tool|><turn|><|turn>userПогода в Москве на 2 дня и время?<turn|><|turn>model<|tool_call>call:get_weather{city:\"Москва\",days:2}<tool_call|><|tool_response>response:get_weather{value:<|\"|>солнечно, +25<|\"|>}<tool_response|>",
+   "oracle_error": ""
+  },
+  {
+   "name": "setting_7/default/qwen",
+   "template": "default",
+   "dialect": "qwen",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "7"
+   },
+   "expect": "",
+   "oracle_error": "ValueError: unknown reasoning effort 7: use none, low, medium, high or max"
+  },
+  {
+   "name": "setting_7/default/base",
+   "template": "default",
+   "dialect": "base",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "7"
+   },
+   "expect": "",
+   "oracle_error": "TemplateRequestError: Unexpected reasoning effort 7. Supported types are xhigh (default), medium, and low."
+  },
+  {
+   "name": "setting_7/gemma_like/gemma4",
+   "template": "gemma_like",
+   "dialect": "gemma4",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "7"
+   },
+   "expect": "",
+   "oracle_error": "ValueError: unknown reasoning effort 7: use none, low, medium, high or max"
+  },
+  {
+   "name": "setting_0/default/qwen",
+   "template": "default",
+   "dialect": "qwen",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "0"
+   },
+   "expect": "",
+   "oracle_error": "ValueError: unknown reasoning effort '0': use none, low, medium, high or max"
+  },
+  {
+   "name": "setting_0/default/base",
+   "template": "default",
+   "dialect": "base",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "0"
+   },
+   "expect": "",
+   "oracle_error": "ValueError: unknown reasoning effort '0': use none, low, medium, high or max"
+  },
+  {
+   "name": "setting_0/gemma_like/gemma4",
+   "template": "gemma_like",
+   "dialect": "gemma4",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "0"
+   },
+   "expect": "",
+   "oracle_error": "ValueError: unknown reasoning effort '0': use none, low, medium, high or max"
+  },
+  {
+   "name": "setting_bogus/default/qwen",
+   "template": "default",
+   "dialect": "qwen",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "bogus"
+   },
+   "expect": "",
+   "oracle_error": "ValueError: unknown reasoning effort 'bogus': use none, low, medium, high or max"
+  },
+  {
+   "name": "setting_bogus/default/base",
+   "template": "default",
+   "dialect": "base",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "bogus"
+   },
+   "expect": "",
+   "oracle_error": "ValueError: unknown reasoning effort 'bogus': use none, low, medium, high or max"
+  },
+  {
+   "name": "setting_bogus/gemma_like/gemma4",
+   "template": "gemma_like",
+   "dialect": "gemma4",
+   "request": {
+    "messages": [
+     {
+      "role": "system",
+      "content": "Ты помощник."
+     },
+     {
+      "role": "user",
+      "content": "Погода в Москве на 2 дня и время?"
+     },
+     {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+       {
+        "id": "call_a",
+        "type": "function",
+        "function": {
+         "name": "get_weather",
+         "arguments": "{\"city\": \"Москва\", \"days\": 2}"
+        }
+       }
+      ]
+     },
+     {
+      "role": "tool",
+      "tool_call_id": "call_a",
+      "content": "солнечно, +25"
+     }
+    ],
+    "tools": [
+     {
+      "type": "function",
+      "function": {
+       "name": "get_weather",
+       "description": "Погода в городе",
+       "parameters": {
+        "type": "object",
+        "properties": {
+         "city": {
+          "type": "string",
+          "description": "Город"
+         },
+         "days": {
+          "type": "integer"
+         }
+        },
+        "required": [
+         "city"
+        ]
+       }
+      }
+     },
+     {
+      "type": "function",
+      "function": {
+       "name": "get_time",
+       "description": "Текущее время",
+       "parameters": {
+        "type": "object",
+        "properties": {}
+       }
+      }
+     }
+    ]
+   },
+   "kwargs": {
+    "reasoning_effort": "bogus"
+   },
+   "expect": "",
+   "oracle_error": "ValueError: unknown reasoning effort 'bogus': use none, low, medium, high or max"
+  },
+  {
+   "name": "e21_late_system_kept/default/qwen/late",
+   "template": "default",
+   "dialect": "qwen",
    "late_system": true,
    "request": {
     "messages": [

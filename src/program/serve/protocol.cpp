@@ -313,6 +313,61 @@ bool Runtime::try_next_line(std::string& out) {
     return true;
 }
 
+namespace {
+
+// basalt fork: the chat dialect of a pack's tool flavor - what the oracle's serve/models/* know of it
+// (chat_render.hpp). The Qwen Jinja family and Gemma-4's template read the OpenAI wrapper; the base dialect
+// hands its template the bare function; Mistral-5's and Muse-Glimmer's templates take a system turn anywhere;
+// Inkling-2's has a `minimal` level. Muse-Glimmer's own prompt additions (a BOS, the current date) are not ported.
+ChatDialect chat_dialect_of(const tcall::ToolFlavor flavor) {
+    using Kind = ChatDialect::Kind;
+    ChatDialect d;
+    switch (flavor) {
+        case tcall::ToolFlavor::Qwen35:
+            d.tool_shape = ToolShape::Wrapped;
+            d.kind = Kind::Qwen;
+            break;
+        case tcall::ToolFlavor::Qwen4:
+            d.tool_shape = ToolShape::Wrapped;
+            d.kind = Kind::Qwen4;
+            break;
+        case tcall::ToolFlavor::Gemma4:
+            d.tool_shape = ToolShape::Wrapped;
+            d.kind = Kind::Gemma4;
+            d.thinking_on_by_default = true;
+            d.bos_token = "<bos>";
+            break;
+        case tcall::ToolFlavor::Hy4flash:
+            d.tool_shape = ToolShape::Flat;
+            d.kind = Kind::Hy4flash;
+            break;
+        case tcall::ToolFlavor::Inkling2:
+            d.tool_shape = ToolShape::Flat;
+            d.kind = Kind::Inkling2;
+            d.minimal_effort = true;
+            break;
+        case tcall::ToolFlavor::Deepseek41:
+            d.tool_shape = ToolShape::Flat;
+            d.kind = Kind::Deepseek41;
+            break;
+        case tcall::ToolFlavor::Mistral5:
+            d.tool_shape = ToolShape::Flat;
+            d.late_system = true;
+            d.kind = Kind::Mistral5;
+            break;
+        case tcall::ToolFlavor::Muse:
+            d.tool_shape = ToolShape::Flat;
+            d.late_system = true;
+            d.kind = Kind::Muse;
+            break;
+        case tcall::ToolFlavor::None:
+            break;   // a pack of a flavor the reply parser does not know: the tools ride as sent
+    }
+    return d;
+}
+
+} // namespace
+
 int Runtime::init_protocol() {
 
     text_tokenizer_note = "this pack has no tokenizer tables this engine can read";
@@ -539,24 +594,19 @@ int Runtime::init_protocol() {
                 // basalt fork: the body keeps its key order (the templates print a tool with tojson,
                 // and the oracle prints the wire's order); the reader thread asks the flavor under its own lock
                 const nlohmann::ordered_json body = nlohmann::ordered_json::parse(payload);
-                // basalt fork: the template's tool shape is the dialect's (chat_render.hpp) - the Qwen Jinja
-                // templates and Gemma-4's read the OpenAI wrapper, the base dialect the bare function object
-                const tcall::ToolFlavor flavor = reply_flavor();
-                const ToolShape shape = flavor == tcall::ToolFlavor::Qwen4 || flavor == tcall::ToolFlavor::Qwen35 ||
-                                                flavor == tcall::ToolFlavor::Gemma4
-                                            ? ToolShape::Wrapped
-                                            : ToolShape::Flat;
-                // basalt fork: a template that writes a system turn wherever the conversation holds one
-                // (Mistral-5's, Muse-Glimmer's) takes a late system message as it is
-                const bool late_system = flavor == tcall::ToolFlavor::Mistral5 || flavor == tcall::ToolFlavor::Muse;
-                const std::string rendered = render_chat(chat_template_src(), body, shape, late_system);
-                const std::string trimmed = rendered;
+                const ChatDialect dialect = chat_dialect_of(reply_flavor());
+                const PreparedChat chat = prepare_chat(body, dialect);
+                const std::string rendered = render_chat(chat_template_src(), body, dialect);
                 auto tail_strip = [](std::string x) {
                     while (!x.empty() && (x.back() == '\n' || x.back() == '\r' || x.back() == ' ')) x.pop_back();
                     return x;
                 };
-                const bool open_think = tail_strip(trimmed).size() >= 7 &&
-                                        tail_strip(trimmed).compare(tail_strip(trimmed).size() - 7, 7, "<think>") == 0;
+                const std::string tail = tail_strip(rendered);
+                const bool tail_opens_think = tail.size() >= 7 && tail.compare(tail.size() - 7, 7, "<think>") == 0;
+                // basalt fork: the reply may open a thinking block where the request did not turn it off (the
+                // oracle's thinking_on); a template that opens it in the prompt's tail says so by its tail, a
+                // dialect that turns it on by default (Gemma-4) by its switch
+                const bool open_think = dialect.thinking_on_by_default ? thinking_on(chat.kwargs) : tail_opens_think;
                 // T2: the request's tools ride to the reply parser (the flavor decides whether it runs)
                 std::string tools_json;
                 if (body.contains("tools") && body["tools"].is_array() && !body["tools"].empty())

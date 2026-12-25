@@ -12,6 +12,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <set>
@@ -115,6 +116,33 @@ inline nlohmann::ordered_json normalized_tool_calls(const nlohmann::ordered_json
 enum class ToolShape {
     Wrapped,
     Flat,
+};
+
+// What else of a model's chat is the dialect's (the oracle's serve/models/Dialect
+// subclasses): the tool shape and the late-system rule above, how the frontend's
+// reasoning level is spelled for the template (effort_level), and the template's
+// own kwarg names (template_kwargs).
+struct ChatDialect {
+    // the oracle's dialect, as far as its prompt is a Jinja template (the dialects whose
+    // prompt is an encoder of their own - Qwen4's, DeepSeek's, Mistral-5's, Ernie's - are
+    // not rendered through a template; their effort rules are here for completeness)
+    enum class Kind {
+        Base,       // no names of its own
+        Qwen,       // the Qwen Jinja family
+        Qwen4,
+        Gemma4,
+        Hy4flash,
+        Inkling2,
+        Deepseek41,
+        Mistral5,
+        Muse,
+    };
+    ToolShape tool_shape = ToolShape::Wrapped;
+    bool late_system = false;
+    Kind kind = Kind::Base;
+    bool minimal_effort = false;           // the template has a `minimal` level (else minimal is thinking off)
+    bool thinking_on_by_default = false;   // Gemma-4: enable_thinking unless the request turned it off (the template's own default is off)
+    const char * bos_token = nullptr;      // Gemma-4: the template's bos_token - the prompt opens with it
 };
 
 // python's type(x).__name__ for the refusal texts.
@@ -308,22 +336,225 @@ inline nlohmann::ordered_json openai_to_messages(const nlohmann::ordered_json & 
     return out;
 }
 
+// python's repr of a JSON scalar, for the refusal texts ('text' for a string).
+inline std::string py_repr(const nlohmann::ordered_json & v) {
+    return v.is_string() ? "'" + v.get<std::string>() + "'" : v.dump();
+}
+
+// python frontend.EFFORT: a client's spelling of a thinking level -> the level the
+// dialect's effort_level takes (nullptr: thinking off).
+inline bool effort_spelling(const std::string & key, const char * & level) {
+    static const std::map<std::string, const char *> kEffort = {
+        {"none", nullptr}, {"off", nullptr}, {"minimal", "minimal"}, {"disabled", nullptr}, {"false", nullptr},
+        {"no_think", nullptr}, {"low", "low"}, {"medium", "medium"}, {"high", "high"}, {"xhigh", "max"},
+        {"max", "max"}, {"maximum", "max"}};
+    const auto it = kEffort.find(key);
+    if (it == kEffort.end()) return false;
+    level = it->second;
+    return true;
+}
+
+// python frontend.effort_kwargs: a reasoning effort as template kwargs; an unknown
+// value is refused. None or "" is no kwarg; a falsy switch (false) and the off
+// spellings are {"enable_thinking": false}; a number 1..100 is a level of the
+// dialect's own; the rest spell low / medium / high / max.
+inline nlohmann::ordered_json effort_kwargs(const nlohmann::ordered_json & value) {
+    nlohmann::ordered_json out = nlohmann::ordered_json::object();
+    if (value.is_null() || (value.is_string() && value.get<std::string>().empty())) return out;
+    if (value.is_boolean() && !value.get<bool>()) {
+        out["enable_thinking"] = false;
+        return out;
+    }
+    std::string key = value.is_string() ? value.get<std::string>() : value.dump();
+    const size_t a = key.find_first_not_of(" \t\r\n\f\v");
+    key = a == std::string::npos ? std::string() : key.substr(a, key.find_last_not_of(" \t\r\n\f\v") - a + 1);
+    std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return (char) std::tolower(c); });
+    const bool digits = !key.empty() && key.find_first_not_of("0123456789") == std::string::npos;
+    if (digits && key.size() <= 3 && std::stoi(key) >= 1) {
+        out["reasoning_effort"] = std::stoi(key);
+        return out;
+    }
+    const char * level = nullptr;
+    if (!effort_spelling(key, level))
+        throw std::runtime_error("unknown reasoning effort " + py_repr(value) + ": use none, low, medium, high or max");
+    if (level == nullptr) out["enable_thinking"] = false;
+    else out["reasoning_effort"] = level;
+    return out;
+}
+
+// Whether the reply may open a thinking block (the oracle's Service.thinking_on):
+// a request's enable_thinking false bans it; the default is on.
+inline bool thinking_on(const nlohmann::ordered_json & kwargs) {
+    return !(kwargs.contains("enable_thinking") && kwargs["enable_thinking"] == false);
+}
+
+// python Dialect.effort_level: the frontend's level (low, medium, high, max, or a
+// number) as this model's template takes it.  Throws the oracle's refusal where the
+// dialect takes no number.
+inline nlohmann::ordered_json effort_level(const nlohmann::ordered_json & level, const ChatDialect & dialect) {
+    using Kind = ChatDialect::Kind;
+    const auto refuse_number = [&] {
+        throw std::runtime_error("unknown reasoning effort " + level.dump() + ": use none, low, medium, high or max");
+    };
+    const bool is_number = level.is_number_integer() && !level.is_boolean();
+    if (is_number) {
+        const long long n = level.get<long long>();
+        switch (dialect.kind) {
+            case Kind::Inkling2:   // that many hundredths, at most 0.99
+                return std::min(n / 100.0, 0.99);
+            case Kind::Muse: {     // the nearest level by strength: low 8, medium 32, high 256, xhigh 512
+                static const std::pair<const char *, long long> kStrengths[] = {
+                    {"low", 8}, {"medium", 32}, {"high", 256}, {"xhigh", 512}};
+                const auto * best = kStrengths;
+                for (const auto & s : kStrengths)
+                    if (std::llabs(s.second - n) < std::llabs(best->second - n)) best = &s;
+                return best->first;
+            }
+            case Kind::Base:
+            case Kind::Deepseek41:
+                return level;
+            default:
+                refuse_number();
+        }
+    }
+    if (!level.is_string()) return level;
+    const std::string s = level.get<std::string>();
+    const auto spelled = [&](std::map<std::string, std::string> table) -> nlohmann::ordered_json {
+        const auto it = table.find(s);
+        return it == table.end() ? level : nlohmann::ordered_json(it->second);
+    };
+    switch (dialect.kind) {
+        case Kind::Qwen:      // "high" and "max" are the template's xhigh
+            return s == "high" || s == "max" ? nlohmann::ordered_json("xhigh") : level;
+        case Kind::Qwen4:
+            return spelled({{"max", "xhigh"}, {"xhigh", "xhigh"}, {"high", "high"}, {"medium", "high"}, {"low", "low"}});
+        case Kind::Hy4flash:  // max is its own, every other level is high
+            return s == "max" ? level : nlohmann::ordered_json("high");
+        case Kind::Mistral5:
+            return spelled({{"minimal", "low"}, {"low", "low"}, {"medium", "high"}, {"high", "high"},
+                            {"xhigh", "max"}, {"max", "max"}});
+        case Kind::Muse:
+            if (s == "max" || s == "xhigh") return "xhigh";
+            if (s == "none" || s == "minimal") return "low";
+            return level;
+        case Kind::Base:
+        case Kind::Gemma4:
+        case Kind::Inkling2:
+        case Kind::Deepseek41:
+            return level;
+    }
+    return level;
+}
+
+// python Dialect.template_kwargs: the template's own names for the thinking switch
+// and for kept reasoning.
+inline void dialect_template_kwargs(nlohmann::ordered_json & out, const ChatDialect & dialect) {
+    using Kind = ChatDialect::Kind;
+    const auto take = [&](const char * key) -> nlohmann::ordered_json {   // python: dict.pop
+        const nlohmann::ordered_json v = out.at(key);
+        out.erase(key);
+        return v;
+    };
+    switch (dialect.kind) {
+        case Kind::Qwen:
+        case Kind::Qwen4:
+        case Kind::Mistral5:
+        case Kind::Base:
+            if (out.contains("preserve_reasoning")) out["preserve_thinking"] = take("preserve_reasoning");
+            break;
+        case Kind::Gemma4: {
+            // every level thinks: the switch is enable_thinking, on unless the request turned it
+            // off (the template's own default is off); the template's bos_token opens the prompt
+            if (out.contains("preserve_reasoning")) out["preserve_thinking"] = take("preserve_reasoning");
+            out.erase("reasoning_effort");
+            if (!out.contains("enable_thinking")) out["enable_thinking"] = true;
+            if (dialect.bos_token) out["bos_token"] = dialect.bos_token;
+            break;
+        }
+        case Kind::Hy4flash:
+            // no_think is the switch's own name
+            if (out.contains("enable_thinking") && out["enable_thinking"] == false) out["reasoning_effort"] = "no_think";
+            out.erase("enable_thinking");
+            if (out.contains("preserve_reasoning")) out["preserved_thinking"] = take("preserve_reasoning");
+            break;
+        case Kind::Inkling2: {
+            const bool off = out.contains("enable_thinking") && out["enable_thinking"] == false;
+            out.erase("enable_thinking");
+            if (off) out["reasoning_effort"] = "none";
+            out.erase("preserve_reasoning");    // the template keeps every message's reasoning_content
+            break;
+        }
+        case Kind::Muse: {
+            // the template has no switch that turns the reasoning off: off is its lowest strength
+            const bool off = out.contains("enable_thinking") && out["enable_thinking"] == false;
+            out.erase("enable_thinking");
+            if (off) out["reasoning_effort"] = "low";
+            out.erase("preserve_reasoning");
+            break;
+        }
+        case Kind::Deepseek41:
+            if (out.contains("preserve_reasoning")) out["drop_thinking"] = !take("preserve_reasoning").get<bool>();
+            break;
+    }
+}
+
+// The MSG body's kwargs as the model's template takes them (the oracle's
+// Service.thinking_kwargs + template_args): the daemon rides the model's
+// reasoning-effort setting in as a raw "reasoning_effort" string - the server's
+// --reasoning-effort, which effort_kwargs names the level of; `minimal` is thinking
+// off where the template has no such level; the dialect's effort_level spells the
+// level for the template; and the dialect's own names close it.  Throws the
+// oracle's refusals.
+inline nlohmann::ordered_json template_kwargs(const nlohmann::ordered_json & kwargs, const ChatDialect & dialect) {
+    nlohmann::ordered_json out = kwargs.is_object() ? kwargs : nlohmann::ordered_json::object();
+    // Service.thinking_kwargs: the server's setting, as effort_kwargs names it (a value of
+    // another shape takes the oracle's refusal)
+    if (out.contains("reasoning_effort") && (!out["reasoning_effort"].is_number_integer() ||
+                                              out["reasoning_effort"].is_boolean())) {
+        const nlohmann::ordered_json named = effort_kwargs(out["reasoning_effort"]);
+        out.erase("reasoning_effort");
+        for (auto it = named.begin(); it != named.end(); ++it) out[it.key()] = it.value();
+    }
+    // Service.minimal_off
+    if (out.contains("reasoning_effort") && out["reasoning_effort"] == "minimal" && !dialect.minimal_effort) {
+        out.erase("reasoning_effort");
+        out["enable_thinking"] = false;
+    }
+    // Service.template_args: minimal_off once more, then the dialect's effort_level
+    if (out.contains("reasoning_effort") && !(out["reasoning_effort"].is_null() || out["reasoning_effort"] == ""))
+        out["reasoning_effort"] = effort_level(out["reasoning_effort"], dialect);
+    dialect_template_kwargs(out, dialect);
+    return out;
+}
+
+// The MSG body's messages, tools and kwargs, prepared (openai_to_messages,
+// normalized_tools, template_kwargs) - what the template or the encoder reads.
+struct PreparedChat {
+    nlohmann::ordered_json messages;
+    nlohmann::ordered_json tools;     // the dialect's shape; empty when none offered
+    nlohmann::ordered_json kwargs;
+};
+
+inline PreparedChat prepare_chat(const nlohmann::ordered_json & body, const ChatDialect & dialect) {
+    if (!body.contains("messages") || !body["messages"].is_array())
+        throw std::runtime_error("the MSG body needs a messages array");
+    PreparedChat p;
+    p.messages = openai_to_messages(body["messages"], dialect.late_system);
+    p.tools = body.contains("tools") ? normalized_tools(body["tools"], dialect.tool_shape)
+                                     : nlohmann::ordered_json::array();
+    p.kwargs = template_kwargs(body.contains("kwargs") ? body["kwargs"] : nlohmann::ordered_json(), dialect);
+    return p;
+}
+
 // The rendered prompt from an MSG payload: {"messages": [...], "tools": [...]?,
 // "add_generation_prompt": bool?, "kwargs": {name: value}?}.  Throws on a bad
 // shape or an unsupported template construct (fail-closed, the python oracle's
-// messages render as given - no polyfills).  `shape` and `late_system` are the
-// dialect's (ToolShape above; a template that writes a system turn wherever the
-// conversation holds one takes late system messages as they are).
+// messages render as given - no polyfills).  Everything dialect-specific is the
+// ChatDialect's.
 inline std::string render_chat(const std::string & template_src,
                                const nlohmann::ordered_json & body,
-                               ToolShape shape = ToolShape::Wrapped,
-                               const bool late_system = false) {
-    if (!body.contains("messages") || !body["messages"].is_array())
-        throw std::runtime_error("the MSG body needs a messages array");
-
-    const nlohmann::ordered_json msgs = openai_to_messages(body["messages"], late_system);
-    const nlohmann::ordered_json tools =
-        body.contains("tools") ? normalized_tools(body["tools"], shape) : nlohmann::ordered_json::array();
+                               const ChatDialect & dialect = ChatDialect()) {
+    const PreparedChat p = prepare_chat(body, dialect);
 
     auto tmpl = minja::Parser::parse(template_src, {
         /* .trim_blocks = */ true,
@@ -331,17 +562,15 @@ inline std::string render_chat(const std::string & template_src,
         /* .keep_trailing_newline = */ false,
     });
     minja::Value ctx = minja::Value::object();
-    ctx.set("messages", minja::Value(msgs));
-    ctx.set("tools", !tools.empty() ? minja::Value(tools) : minja::Value(nullptr));
+    ctx.set("messages", minja::Value(p.messages));
+    ctx.set("tools", !p.tools.empty() ? minja::Value(p.tools) : minja::Value(nullptr));
     ctx.set("add_generation_prompt", body.value("add_generation_prompt", true));
-    if (body.contains("kwargs") && body["kwargs"].is_object()) {
-        for (auto it = body["kwargs"].begin(); it != body["kwargs"].end(); ++it) {
-            if (it.value().is_string()) ctx.set(it.key(), minja::Value(it.value().get<std::string>()));
-            else if (it.value().is_boolean()) ctx.set(it.key(), minja::Value(it.value().get<bool>()));
-            else if (it.value().is_number_integer()) ctx.set(it.key(), minja::Value((int64_t) it.value().get<int64_t>()));
-            else if (it.value().is_number()) ctx.set(it.key(), minja::Value(it.value().get<double>()));
-            else if (it.value().is_null()) ctx.set(it.key(), minja::Value(nullptr));
-        }
+    for (auto it = p.kwargs.begin(); it != p.kwargs.end(); ++it) {
+        if (it.value().is_string()) ctx.set(it.key(), minja::Value(it.value().get<std::string>()));
+        else if (it.value().is_boolean()) ctx.set(it.key(), minja::Value(it.value().get<bool>()));
+        else if (it.value().is_number_integer()) ctx.set(it.key(), minja::Value((int64_t) it.value().get<int64_t>()));
+        else if (it.value().is_number()) ctx.set(it.key(), minja::Value(it.value().get<double>()));
+        else if (it.value().is_null()) ctx.set(it.key(), minja::Value(nullptr));
     }
     return tmpl->render(minja::Context::make(std::move(ctx)));
 }
