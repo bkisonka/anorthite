@@ -7,6 +7,7 @@
 #include "state.hpp"
 
 #include <span>
+#include <set>
 
 namespace basalt::program::serve {
 
@@ -164,6 +165,18 @@ protected:
     bool reply_one_call = false;                 // a named choice on a dialect whose forced call ends the reply
     std::vector<int32_t> reply_ids;              // the reply's picks so far (while an opening waits)
     std::string reply_tail;                      // the last characters the parser was fed (the oracle's `tail`)
+    // A call the reply opens must name a tool the request offered. The oracle passes on any name the model writes
+    // (its parsers do not look at the request's tools); a client would then run a tool it never offered - seen on
+    // Qwen3.8-FN with tool_choice required on a greeting: web_search. The owner's rule (25.12): a call is deliberate
+    // or it is no call - the reply ends with the reason instead (request_finish.cpp).
+    std::set<std::string> reply_tool_names;      // the names the request's tools carry
+    std::string reply_bad_call;                  // the name a call gave that the request did not offer
+    bool unoffered_call(const tcall::Event& ev) {
+        if (ev.kind != "tool_start" || !ev.call) return false;
+        if (reply_tool_names.count(ev.call->name)) return false;
+        reply_bad_call = ev.call->name;
+        return true;
+    }
     // the pass that goes on behind a stopped one (cont=1): what the first pass left, and the opening it read
     bool reply_cont = false;
     bool reply_force_stopped = false;            // this pass stopped for the opening: the next one goes on

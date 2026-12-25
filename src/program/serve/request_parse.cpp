@@ -243,6 +243,14 @@ Flow Request::parse() {
                     if (from_msg) tools_json = tt->second;
                     if (from_msg && runtime_.reply_flavor() != tcall::ToolFlavor::None)
                         reply_tools = tcall::make_reply_parser(runtime_.reply_flavor(), reply_open_think, tools_json);
+                    // a call the reply opens must name one of these (request.hpp: unoffered_call)
+                    if (!tools_json.empty()) {
+                        try {
+                            reply_tool_names.clear();
+                            for (std::string& n : tcall::offered_tool_names(nlohmann::ordered_json::parse(tools_json)))
+                                if (!n.empty()) reply_tool_names.insert(std::move(n));
+                        } catch (const std::exception&) {}   // a list the reader let through parses
+                    }
                     // basalt fork (tool_choice): the forced call the MSG reader worked out for this prompt
                     const auto gf = runtime_.gent_force.find(it->first);
                     if (gf != runtime_.gent_force.end()) forced = gf->second;
@@ -320,6 +328,7 @@ Flow Request::parse() {
         cont_prompt_ms = fc.prompt_ms;
         cont_decode_ms = fc.decode_ms;
         cont_read_ms = fc.read_ms;
+        reply_tool_names = std::move(fc.tool_names);   // the request's tools: a call this pass opens must name one
     }
     reply_guard = reply_tools && (!reply_force.empty() || reply_one_call);   // decode_loop.hpp reads the reply before the commit
 

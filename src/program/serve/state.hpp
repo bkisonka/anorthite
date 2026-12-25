@@ -60,6 +60,9 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
+#include <random>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -158,6 +161,7 @@ struct ForcedCont {
     std::string line;                             // the request's line: its sampling keys go to the pass that goes on
     bool one_call = false;                        // the pass that goes on ends behind its one call
     int64_t max_new = 0;                          // the request's own cap: the two passes share it
+    std::set<std::string> tool_names;             // the tools the request offered: the pass that goes on judges its calls' names against them
 };
 
 // The server's state every model shares: its input, its requests' conversation chain, its slots.

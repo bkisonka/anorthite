@@ -112,6 +112,21 @@ inline bool forced_open_at_end(const ForcedDialect& d, const std::string& state,
     return d.closes_message_for_call && ((state == "content" && buf_empty) || state == "header");   // a header may be cut short
 }
 
+/// The tools' names as the oracle's list spells them (forced_call's `t.get("name")`): the wrapper's function where
+/// the list keeps the wire's wrappers, the tool's own name where the dialect's list is flat ("" where there is none).
+inline std::vector<std::string> offered_tool_names(const nlohmann::ordered_json& tools) {
+    std::vector<std::string> names;
+    if (!tools.is_array()) return names;
+    for (const nlohmann::ordered_json& t : tools) {
+        const nlohmann::ordered_json& fn = t.is_object() && t.contains("type") && t["type"] == "function" &&
+                                                   t.contains("function")
+                                               ? t["function"] : t;
+        names.push_back(fn.is_object() && fn.contains("name") && fn["name"].is_string() ? fn["name"].get<std::string>()
+                                                                                        : "");
+    }
+    return names;
+}
+
 /// What a request's tool_choice does to its prepared chat (the oracle's forced_call over the tools
 /// openai_to_messages made, then the tail its prepare puts behind a no-thinking prompt).
 struct ToolChoice {
@@ -127,13 +142,7 @@ struct ToolChoice {
 inline ToolChoice apply_tool_choice(const nlohmann::ordered_json& tool_choice, nlohmann::ordered_json& tools,
                                     const ForcedDialect& fd, bool thinking, bool flavor_known) {
     ToolChoice out;
-    std::vector<std::string> names;   // the tools' names where the dialect's list keeps them (the oracle's t.get("name"))
-    for (const auto& t : tools) {
-        const nlohmann::ordered_json& fn = t.contains("type") && t["type"] == "function" && t.contains("function")
-                                              ? t["function"] : t;
-        names.push_back(fn.is_object() && fn.contains("name") && fn["name"].is_string() ? fn["name"].get<std::string>()
-                                                                                        : "");
-    }
+    const std::vector<std::string> names = offered_tool_names(tools);
     const auto [offered, opening] = forced_call_of(tool_choice, names, &fd.opening);
     if (!offered) {   // "none": no tools in the prompt, none for the reply's parser
         tools = nlohmann::ordered_json::array();

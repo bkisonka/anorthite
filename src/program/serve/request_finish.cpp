@@ -159,7 +159,8 @@ Flow Request::complete() {
     // oracle's _continuation names its text, the parser reads it as written and its events go out now - and the
     // command loop runs the pass that goes on behind this one (commands.cpp): no DONE, the parser stays open.
     // A cap that leaves the opening no token to answer with ends the reply here, as "length".
-    if (reply_force_stopped && !cancelled && !ram_out && yielded_at < 0 && runtime_.admit_slot < 0) {
+    if (reply_force_stopped && reply_bad_call.empty() && !cancelled && !ram_out && yielded_at < 0 &&
+        runtime_.admit_slot < 0) {
         std::vector<int32_t> extra;
         std::string terr;
         for (const std::string& part : tcall::forced_continuation(
@@ -199,6 +200,7 @@ Flow Request::complete() {
             fc.read_ms = read_ms;
             fc.one_call = reply_one_call;
             fc.max_new = max_new;
+            fc.tool_names = reply_tool_names;   // the pass that goes on judges its calls' names against them
             fc.line = runtime_.line;
             fc.ready = true;
             runtime_.forced_cont = std::move(fc);
@@ -220,7 +222,11 @@ Flow Request::complete() {
     const int64_t read_all = read_n + cont_read_n, windows_all = windows + cont_windows;
     // the pass that goes on prints the request's DONE and its summary lines, with the two passes' figures
     const bool goes_on = runtime_.forced_cont.ready;
-    if (reply_tools) {   // T2: the parser flushes what it holds - a call cut by the cap is dropped, not text
+    // basalt fork: the reply opened a call to a tool the request did not offer. It went out as no call, and the
+    // reply ends with the reason as the request's error (decode_loop.hpp: unoffered_call) - a client would run a
+    // tool it never offered. The oracle passes such a call on; the owner's rule is that it is not a call.
+    const bool bad_call = !reply_bad_call.empty();
+    if (!bad_call && reply_tools) {   // T2: the parser flushes what it holds - a call cut by the cap is dropped, not text
         const bool capped = finish != nullptr && std::string_view(finish) == "length";
         for (const tcall::Event& ev : reply_tools->finish(capped)) tcall::print_reply_event(ev);
     }
@@ -230,7 +236,9 @@ Flow Request::complete() {
     if (!goes_on && yielded_at < 0 && runtime_.admit_slot < 0)
         if (const std::string sum = runtime_.gaps.take_request_summary(slot_b < 0 ? 0 : slot_b); !sum.empty()) basalt::log::raw_text(sum);
     if (!ram_out && yielded_at >= 0) std::printf("YIELDED %d %lld\n", yielded_slot, (long long) yielded_at);
-    if (!ram_out && !goes_on) std::printf("DONE %lld %lld %.1f %.1f %s %lld %lld %lld %lld %lld %lld %lld %.1f %lld %lld %lld %.1f\n",
+    if (!ram_out && bad_call)
+        std::printf("ERR tool_call: the model named a tool the request does not offer: %s\n", reply_bad_call.c_str());
+    else if (!ram_out && !goes_on) std::printf("DONE %lld %lld %.1f %.1f %s %lld %lld %lld %lld %lld %lld %lld %.1f %lld %lld %lld %.1f\n",
                 (long long) gen,
                 (long long) prompt_n, prompt_ms_all, decode_ms_all, finish, (long long) drafts_ok, (long long) drafts_all,
                 (long long) reused_all, (long long) hits_all, (long long) lookups_all,
@@ -396,10 +404,11 @@ Flow Request::complete() {
         if (!goes_on) {
             if (first_token_timing && first_token_timing->emitted)
                 basalt::log::info("basalt serve", "%s", first_token_timing->line().c_str());
-            basalt::log::info("basalt serve", "%s, %lld generated in %.0f ms (%.1f tok/s), drafts accepted %lld of %lld, %zu checkpoints%s%s",
+            basalt::log::info("basalt serve", "%s, %lld generated in %.0f ms (%.1f tok/s), drafts accepted %lld of %lld, %zu checkpoints%s%s%s",
                               prompt_txt, (long long) gen, decode_ms_all, decode_ms_all > 0 ? 1000.0 * gen / decode_ms_all : 0.0,
                               (long long) drafts_ok, (long long) drafts_all, runtime_.checks.size(), cancelled ? " (cancelled)" : "",
-                              reply_cont ? " (two passes: a forced call's opening went in between)" : "");
+                              reply_cont ? " (two passes: a forced call's opening went in between)" : "",
+                              bad_call ? " (stopped: a call named a tool the request does not offer)" : "");
         }
     }
 

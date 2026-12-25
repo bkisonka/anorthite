@@ -318,7 +318,10 @@ Flow Request::decode_loop(B& b) {
                     if (!eos) {                               // puts unknown lines into the reply queue and ignores them);
                         if (reply_guard) {                    // basalt fork (tool_choice): the parser read this pick before the commit
                             const size_t k = (size_t) (i - e0);
-                            for (const tcall::Event& ev : pass_evs[k]) tcall::print_reply_event(ev);
+                            for (const tcall::Event& ev : pass_evs[k]) {
+                                if (unoffered_call(ev)) break;   // a call the request did not offer goes out as no call
+                                tcall::print_reply_event(ev);
+                            }
                             const std::string t = reply_tail + pass_fed[k];
                             reply_tail = t.size() > 2 ? t.substr(t.size() - 2) : t;
                         } else if (reply_tools) {             // the EOS pick ends the reply - its literal stays out of the text
@@ -330,8 +333,10 @@ Flow Request::decode_loop(B& b) {
                             const std::string lit = runtime_.text_tokenizer.token_bytes((int) outv[(size_t) i]);
                             for (const tcall::Event& ev : reply_tools->feed_token(
                                      runtime_.text_tokenizer.is_special((int) outv[(size_t) i]), lit,
-                                     decoded ? std::string_view(piece) : std::string_view()))
+                                     decoded ? std::string_view(piece) : std::string_view())) {
+                                if (unoffered_call(ev)) break;   // a call the request did not offer goes out as no call
                                 tcall::print_reply_event(ev);
+                            }
                         } else {
                             std::string piece;
                             if (runtime_.text_tokenizer.decode_token((int) outv[(size_t) i], piece))
@@ -438,6 +443,7 @@ Flow Request::decode_loop(B& b) {
         Host::mark(Host::kObserve);
         b.mark_loop_end();
         if (reply_stop_here) { finish = "stop"; break; }   // basalt fork (tool_choice): the pass that goes on reads the opening behind this
+        if (!reply_bad_call.empty()) { finish = "error"; break; }   // basalt fork: a call named a tool the request did not offer
         if (eos) { finish = "stop"; break; }
         if (grammar_dead) { finish = "error"; break; }
         b.shed_low();
