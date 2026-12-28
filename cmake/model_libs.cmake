@@ -282,8 +282,10 @@ add_library(model_hy4flash STATIC src/models/hy4flash/adapter.cpp src/models/hy4
   src/models/hy4flash/session_decode.cpp src/models/hy4flash/session_engram.cpp src/models/hy4flash/session_moe.cpp src/models/hy4flash/session_moe_prompt.cpp src/models/hy4flash/session_moe_stq.cpp src/models/hy4flash/session_ops.cpp
   src/models/hy4flash/session_prompt.cpp src/models/hy4flash/session_ring.cpp src/models/hy4flash/session_run.cpp src/models/hy4flash/session_state.cpp
   src/models/hy4flash/stq_gemm_lt.cpp src/models/hy4flash/stq_peer_prefill.cpp src/models/hy4flash/vision.cpp src/models/hy4flash/vision_encoder.cpp)
-target_include_directories(model_hy4flash PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src PRIVATE ${_gpu_include_directories} ${CMAKE_CURRENT_SOURCE_DIR}/src/program/tokenizer)
-target_link_libraries(model_hy4flash PUBLIC model tokenizer hy4flash_kernels expert_tier tiers window_gemm mmq prefill_fp4 prefill_q8 peer_share session_core kernels core vision_cuda cublas_library ${_gpu_runtime_target})
+target_include_directories(model_hy4flash PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src PRIVATE ${_gpu_include_directories} ${CMAKE_CURRENT_SOURCE_DIR}/src/program/tokenizer
+  # the serve unit (reply_flavor.cpp) reads program/serve headers, whose json.hpp lives under vendor/minja
+  PRIVATE ${CMAKE_SOURCE_DIR}/vendor/minja/include ${CMAKE_SOURCE_DIR}/vendor/minja)
+target_link_libraries(model_hy4flash PUBLIC model tokenizer grammar hy4flash_kernels expert_tier tiers window_gemm mmq prefill_fp4 prefill_q8 peer_share session_core kernels core vision_cuda cublas_library ${_gpu_runtime_target})
 # the DFly2 drafter (src/models/hy4flash/dfly*)
 add_library(hy4flash_dfly_kernels STATIC src/models/hy4flash/dfly_kernels.cu)
 target_include_directories(hy4flash_dfly_kernels PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -448,8 +450,10 @@ add_library(model_inkling2 STATIC src/models/inkling2/adapter.cpp src/models/ink
   src/models/inkling2/prompt.cpp src/models/inkling2/prompt_layer.cpp src/models/inkling2/vision.cpp src/models/inkling2/vision_encoder.cpp
   src/models/inkling2/dspark.cpp src/models/inkling2/dspark_batch.cpp src/models/inkling2/dspark_hook.cpp src/models/inkling2/dflash2.cpp src/models/inkling2/dflash2_hook.cpp src/models/inkling2/spill.cpp
   src/models/inkling2/cpu_experts.cpp)
-target_include_directories(model_inkling2 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src PRIVATE ${_gpu_include_directories} ${CMAKE_CURRENT_SOURCE_DIR}/src/program/tokenizer)
-target_link_libraries(model_inkling2 PUBLIC model tokenizer spec engine_session inkling2_kernels tiers session_core kernels kernels_cpu window_gemm mmq prefill_fp4 prefill_mxfp8 prefill_q8 core vision_cuda ${_gpu_runtime_target})
+target_include_directories(model_inkling2 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src PRIVATE ${_gpu_include_directories} ${CMAKE_CURRENT_SOURCE_DIR}/src/program/tokenizer
+  # the serve unit (reply_flavor.cpp) reads program/serve headers, whose json.hpp lives under vendor/minja
+  PRIVATE ${CMAKE_SOURCE_DIR}/vendor/minja/include ${CMAKE_SOURCE_DIR}/vendor/minja)
+target_link_libraries(model_inkling2 PUBLIC model tokenizer grammar spec engine_session inkling2_kernels tiers session_core kernels kernels_cpu window_gemm mmq prefill_fp4 prefill_mxfp8 prefill_q8 core vision_cuda ${_gpu_runtime_target})
 if(BUILD_TESTING)
   add_executable(inkling2_kernels_parity src/models/inkling2/kernels/kernels_parity.cpp
                  src/models/inkling2/kernels/kernels_parity_batch.cpp
@@ -571,8 +575,10 @@ add_library(dense STATIC src/dense/model.cpp src/dense/model_planes.cpp src/dens
 target_include_directories(dense PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include PRIVATE ${_gpu_include_directories})
 target_link_libraries(dense PUBLIC model session_core kernels window_gemm mmq prefill_fp4 prefill_fp8 core warnings ${_gpu_runtime_target})
 add_library(model_qwen35 STATIC src/models/qwen35/adapter.cpp src/models/qwen35/block_meta.cpp src/models/qwen35/loaded.cpp src/models/qwen35/memory_plan.cpp)
-target_include_directories(model_qwen35 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src PRIVATE ${_gpu_include_directories})
-target_link_libraries(model_qwen35 PUBLIC model tokenizer dense core ${_gpu_runtime_target})
+target_include_directories(model_qwen35 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src PRIVATE ${_gpu_include_directories}
+  # the serve unit (reply_flavor.cpp) reads program/serve headers, whose json.hpp lives under vendor/minja
+  PRIVATE ${CMAKE_SOURCE_DIR}/vendor/minja/include ${CMAKE_SOURCE_DIR}/vendor/minja)
+target_link_libraries(model_qwen35 PUBLIC model tokenizer grammar dense core ${_gpu_runtime_target})
 if(BUILD_TESTING)
   # the session's running state through the shared checkpoint transfer and back (a 27B pack: argument or
   # BASALT_QWEN35_PACK; skipped without one)
@@ -796,3 +802,28 @@ if(BUILD_TESTING)
 endif()
 include(src/models/deepseek41/vision/vision.cmake)
 endif()
+
+# The kernels the inkling2/gemma4/hy4flash parity tests drive are built for the Blackwell card alone (ARCH_A): on an
+# older card the tests skip (the probe in each main returns the skip code).
+set_tests_properties(inkling2_kernels_parity inkling2_experts_parity inkling2_kv_int8_parity inkling2_kv_nvfp4_parity
+    inkling2_dspark_parity inkling2_dflash2_parity inkling2_prompt_parity
+    gemma4_kernels_parity gemma4_experts_test
+    hy4flash_dfly_parity hy4flash_kernels_parity
+    PROPERTIES SKIP_RETURN_CODE 77)
+
+# The kda/mla family's kernels are sm_120/sm_89's alone: on an older card the tests skip (the probe in each main
+# returns the skip code).
+set_tests_properties(kda_parity kda_front_parity kda_norm_parity kpool_parity
+    idx_score_parity idx_select_parity mla_sparse_parity cell_expand_parity
+    head_transpose_parity expert_sum_parity
+    PROPERTIES SKIP_RETURN_CODE 77)
+
+# The adapter parity test drives the ARCH_A deepseek41_attn kernels: on an older card it skips.
+set_tests_properties(ds41_adapter_parity PROPERTIES SKIP_RETURN_CODE 77)
+
+# The reply flavors' registrations (reply_dispatch.hpp's registry): each model's serve unit registers
+# its flavor from its own directory - the names live there, the shared dispatch answers by the meta.
+target_sources(model_deepseek41 PRIVATE src/models/deepseek41/serve/reply_flavor.cpp)
+target_sources(model_hy4flash PRIVATE src/models/hy4flash/serve/reply_flavor.cpp)
+target_sources(model_inkling2 PRIVATE src/models/inkling2/serve/reply_flavor.cpp)
+target_sources(model_qwen35 PRIVATE src/models/qwen35/serve/reply_flavor.cpp)

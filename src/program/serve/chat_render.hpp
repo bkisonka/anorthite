@@ -11,6 +11,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <functional>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -285,19 +287,18 @@ enum class ToolShape {
 // own kwarg names (template_kwargs).
 struct ChatDialect {
     // the oracle's dialect, as far as its prompt is a Jinja template (the dialects whose
-    // prompt is an encoder of their own - DeepSeek's, Mistral-5's, Ernie's - are not
-    // rendered through a template; their effort rules are here for completeness; a Qwen4
-    // pack's prompt is qwen4_encoder.hpp's)
+    // prompt is an encoder of their own are not rendered through a template; their effort
+    // rules are here for completeness; a Qwen4 pack's prompt is qwen4_encoder.hpp's)
     enum class Kind {
         Base,       // no names of its own
         Qwen,       // the Qwen Jinja family
         Qwen4,
         Gemma4,
         Hy4flash,
-        Inkling2,
         Deepseek41,
         Mistral5,
         Muse,
+        Registered,   // a dialect a model's serve unit registered: the fields and hooks carry its rules
     };
     ToolShape tool_shape = ToolShape::Wrapped;
     bool late_system = false;
@@ -307,6 +308,10 @@ struct ChatDialect {
     const char * bos_token = nullptr;      // Gemma-4, Muse-Glimmer: the template's bos_token - the prompt opens with it
     bool writes_current_date = false;      // Muse-Glimmer: the template writes the day's date unless the render names current_date
     const char * tool_result_fallback_name = nullptr;   // Muse-Glimmer: a tool result no call names is "tool"
+    // A dialect a model's serve unit registered carries its own effort rules and its template's kwargs
+    // handling (the switches below spell the built-in kinds only): the hooks answer first when set.
+    std::function<nlohmann::ordered_json(const nlohmann::ordered_json &)> effort_level_hook;
+    std::function<void(nlohmann::ordered_json &)> template_kwargs_hook;
 };
 
 // python's truth of a JSON value (None, False, 0, "" and an empty container are false)
@@ -569,12 +574,11 @@ inline nlohmann::ordered_json effort_level(const nlohmann::ordered_json & level,
     const auto refuse_number = [&] {
         throw std::runtime_error("unknown reasoning effort " + level.dump() + ": use none, low, medium, high or max");
     };
+    if (dialect.effort_level_hook) return dialect.effort_level_hook(level);
     const bool is_number = level.is_number_integer() && !level.is_boolean();
     if (is_number) {
         const long long n = level.get<long long>();
         switch (dialect.kind) {
-            case Kind::Inkling2:   // that many hundredths, at most 0.99
-                return std::min(n / 100.0, 0.99);
             case Kind::Muse: {     // the nearest level by strength: low 8, medium 32, high 256, xhigh 512
                 static const std::pair<const char *, long long> kStrengths[] = {
                     {"low", 8}, {"medium", 32}, {"high", 256}, {"xhigh", 512}};
@@ -584,6 +588,7 @@ inline nlohmann::ordered_json effort_level(const nlohmann::ordered_json & level,
                 return best->first;
             }
             case Kind::Base:
+            case Kind::Registered:   // the spec's hook answered; with no hook the level rides as sent
             case Kind::Deepseek41:
                 return level;
             default:
@@ -596,6 +601,7 @@ inline nlohmann::ordered_json effort_level(const nlohmann::ordered_json & level,
         const auto it = table.find(s);
         return it == table.end() ? level : nlohmann::ordered_json(it->second);
     };
+    if (dialect.effort_level_hook) return dialect.effort_level_hook(level);
     switch (dialect.kind) {
         case Kind::Qwen:      // "high" and "max" are the template's xhigh
             return s == "high" || s == "max" ? nlohmann::ordered_json("xhigh") : level;
@@ -611,8 +617,8 @@ inline nlohmann::ordered_json effort_level(const nlohmann::ordered_json & level,
             if (s == "none" || s == "minimal") return "low";
             return level;
         case Kind::Base:
+        case Kind::Registered:   // the spec's hook answered; with no hook the spelling rides as sent
         case Kind::Gemma4:
-        case Kind::Inkling2:
         case Kind::Deepseek41:
             return level;
     }
@@ -628,11 +634,16 @@ inline void dialect_template_kwargs(nlohmann::ordered_json & out, const ChatDial
         out.erase(key);
         return v;
     };
+    if (dialect.template_kwargs_hook) {
+        dialect.template_kwargs_hook(out);
+        return;
+    }
     switch (dialect.kind) {
         case Kind::Qwen:
         case Kind::Qwen4:
         case Kind::Mistral5:
         case Kind::Base:
+        case Kind::Registered:   // the spec's hook answered; with no hook the base naming holds
             if (out.contains("preserve_reasoning")) out["preserve_thinking"] = take("preserve_reasoning");
             break;
         case Kind::Gemma4: {
@@ -650,13 +661,6 @@ inline void dialect_template_kwargs(nlohmann::ordered_json & out, const ChatDial
             out.erase("enable_thinking");
             if (out.contains("preserve_reasoning")) out["preserved_thinking"] = take("preserve_reasoning");
             break;
-        case Kind::Inkling2: {
-            const bool off = out.contains("enable_thinking") && out["enable_thinking"] == false;
-            out.erase("enable_thinking");
-            if (off) out["reasoning_effort"] = "none";
-            out.erase("preserve_reasoning");    // the template keeps every message's reasoning_content
-            break;
-        }
         case Kind::Muse: {
             // the template has no switch that turns the reasoning off: off is its lowest strength
             const bool off = out.contains("enable_thinking") && out["enable_thinking"] == false;

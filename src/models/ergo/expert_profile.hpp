@@ -22,8 +22,9 @@ namespace basalt::models::ergo {
 class ExpertProfile {
 public:
     /// The model's layers, the first `n_dense` of them without experts. A run saves to `save_path` (empty: nowhere)
-    /// when `save` is called, which `due` asks for every `save_minutes` (0: never).
-    void open(int n_layers, int n_dense, int n_expert, std::string save_path, double save_minutes);
+    /// when `save` is called, which `due` asks for every `save_minutes` (0: never). `model_path` is the model file the
+    /// save is checked against (the profile must not overwrite it).
+    void open(int n_layers, int n_dense, int n_expert, std::string save_path, std::string model_path, double save_minutes);
     /// Reads the profile at `path` and seeds `usage` with its ranking.
     bool read(const std::string& path, ExpertUsage& usage, std::string& err);
     /// Brings the profile's experts in (warm_plan.hpp): to the second card (`peer`, null without one), to the main
@@ -42,6 +43,7 @@ private:
 
     int n_layers_ = 0, n_dense_ = 0, n_expert_ = 0;
     std::string save_path_;
+    std::string model_path_;
     double save_minutes_ = 0;
     Clock::time_point saved_at_ = Clock::now();
     std::vector<std::pair<int32_t, int32_t>> ranked_;   // (layer, expert) as read, the most used first

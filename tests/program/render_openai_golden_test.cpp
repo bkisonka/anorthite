@@ -14,7 +14,7 @@
 // the thinking switch that is on unless the request turned it off (the pack's own Gemma-4
 // template is not redistributed here).
 #include "program/serve/chat_render.hpp"
-#include "program/serve/forced_call.hpp"
+#include "program/serve/reply_dispatch.hpp"
 
 #include <nlohmann/json.hpp>
 

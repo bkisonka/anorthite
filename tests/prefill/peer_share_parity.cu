@@ -42,8 +42,8 @@ constexpr ggml_type kGu = GGML_TYPE_Q2_K, kDown = GGML_TYPE_Q3_K;
 
 int main() {
     int n_dev = 0;
-    if (cudaGetDeviceCount(&n_dev) != cudaSuccess || n_dev < 1) {
-        std::printf("peer_share_parity: no CUDA device, skipped\n");
+    if (cudaGetDeviceCount(&n_dev) != cudaSuccess || n_dev < 2) {
+        std::printf("peer_share_parity: two cards needed, skipped (%d)\n", n_dev);
         return 77;
     }
     const int peer_dev = n_dev > 1 ? 1 : 0;

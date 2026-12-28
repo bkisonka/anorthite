@@ -28,8 +28,10 @@ add_library(model_mistral5 STATIC src/models/mistral5/adapter.cpp src/models/mis
   src/models/mistral5/session_prompt.cpp src/models/mistral5/session_image_group.cpp src/models/mistral5/memory_plan.cpp
   src/models/mistral5/vision.cpp)
 target_include_directories(model_mistral5 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src
-  PRIVATE ${_gpu_include_directories} ${CMAKE_CURRENT_SOURCE_DIR}/src/program/tokenizer)
-target_link_libraries(model_mistral5 PUBLIC adapter_bank model tokenizer spec engine_session mistral5_kernels expert_tier tiers session_core kernels
+  PRIVATE ${_gpu_include_directories} ${CMAKE_CURRENT_SOURCE_DIR}/src/program/tokenizer
+  # the serve unit (reply_flavor.cpp) reads program/serve headers, whose json.hpp lives under vendor/minja
+  PRIVATE ${CMAKE_SOURCE_DIR}/vendor/minja/include ${CMAKE_SOURCE_DIR}/vendor/minja)
+target_link_libraries(model_mistral5 PUBLIC adapter_bank model tokenizer grammar spec engine_session mistral5_kernels expert_tier tiers session_core kernels
   kernels_cpu prefill_mxfp8 core vision_core cublas_library ${_gpu_runtime_target})
 
 if(BUILD_TESTING)
@@ -154,3 +156,9 @@ if(BUILD_TESTING)
   basalt_gpu_test(NAME mistral5_tp2_parity COMMAND mistral5_tp2_parity)
   set_tests_properties(mistral5_tp2_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 endif()
+
+# The kernels the parity test drives are built for the Blackwell card alone (ARCH_A): on an older card the test skips.
+set_tests_properties(mistral5_kernels_parity PROPERTIES SKIP_RETURN_CODE 77)
+
+# The reply flavor's registration (reply_dispatch.hpp's registry): the names live in the model's own serve dir.
+target_sources(model_mistral5 PRIVATE src/models/mistral5/serve/reply_flavor.cpp)

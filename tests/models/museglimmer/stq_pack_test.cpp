@@ -7,6 +7,7 @@
 
 #include "basalt/core/model_format.hpp"
 #include "basalt/platform/clock.hpp"
+#include "basalt/platform/sha256.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -63,6 +64,9 @@ std::string write_model(const fs::path& path, const std::vector<Sec>& secs) {
         std::memcpy(e.name, secs[i].name.data(), secs[i].name.size());
         e.offset = off;
         e.bytes = secs[i].data.size();
+        // the container refuses a section entry with a zero digest (model_file's open), the
+        // section must carry the sha256 of its bytes - as tests/core/model_file_test.cpp writes it
+        platform::sha256(secs[i].data.data(), secs[i].data.size(), e.sha256);
         std::memcpy(file.data() + sizeof h + i * sizeof e, &e, sizeof e);
     }
     h.file_bytes = file.size();

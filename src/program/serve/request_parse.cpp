@@ -1,6 +1,7 @@
 // src/program/serve/request_parse.cpp - request parse operations.
 #include "err_line.hpp"
 #include "request.hpp"
+#include "reply_dispatch.hpp"
 #include "basalt/core/progress.hpp"
 #include "../cli/tokens.hpp"
 #include "logprobs.hpp"
@@ -12,7 +13,9 @@ namespace basalt::program::serve {
 Flow Request::parse() {
     // basalt fork (tool_choice): the pass that goes on behind one that stopped for a forced call's opening is the
     // same request - a STOP that came in between cancels it; it is not stale
-    if (runtime_.line.find(" cont=1 ") == std::string::npos)
+    // a fresh request clears a stale flag, but not a stop delivered to it (pending_stops via req_stopped): an
+    // admission stopped before its run retires without a slot, the serving session's edge pins that
+    if (runtime_.line.find(" cont=1 ") == std::string::npos && !runtime_.req_stopped)
         runtime_.stop_req.store(false);   // a STOP that arrived between requests is stale
     {
         std::lock_guard<std::mutex> lock(runtime_.ram_stop_mu);
@@ -242,7 +245,8 @@ Flow Request::parse() {
                     const bool from_msg = tt != runtime_.gent_tools.end();
                     if (from_msg) tools_json = tt->second;
                     if (from_msg && runtime_.reply_flavor() != tcall::ToolFlavor::None)
-                        reply_tools = tcall::make_reply_parser(runtime_.reply_flavor(), reply_open_think, tools_json);
+                        reply_tools = tcall::make_reply_parser(runtime_.reply_flavor(), reply_open_think, tools_json,
+                                                static_cast<const tcall::ReplyFlavorSpec *>(runtime_.reply_spec()));
                     // a call the reply opens must name one of these (request.hpp: unoffered_call)
                     if (!tools_json.empty()) {
                         try {
@@ -304,7 +308,8 @@ Flow Request::parse() {
     // stopped one takes the reply's parser and the first pass's figures over: the two are one request.
     if (!forced.text.empty() && reply_tools) {
         reply_one_call = forced.one_call;
-        reply_forced = tcall::forced_dialect_of(forced.flavor);
+        reply_forced = tcall::forced_dialect_of(forced.flavor,
+                                                static_cast<const tcall::ReplyFlavorSpec *>(runtime_.reply_spec()));
         if (forced.prefed) feed_written(forced.ids);
         else reply_force = forced.text;
     }

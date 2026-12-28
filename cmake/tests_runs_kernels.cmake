@@ -465,7 +465,7 @@ add_executable(dm_table_put_parity tests/models/qwen4exp/kernels/dm_table_put_pa
 target_include_directories(dm_table_put_parity PRIVATE ${_gpu_include_directories})
 target_link_libraries(dm_table_put_parity PRIVATE model_qwen4exp_kernels ${_gpu_runtime_target})
 basalt_gpu_test(NAME dm_table_put_parity COMMAND dm_table_put_parity)
-set_tests_properties(dm_table_put_parity PROPERTIES SKIP_RETURN_CODE 77)
+set_tests_properties(dm_table_put_parity PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)   # the kernel races the span copy it compares against: neighbors skew the timing (seen on the acceptance run)
 # the residency-biased router against native_router (lambda 0, bitwise) and a double-precision CPU rule (GPU, synthetic,
 # no model; --bench times it beside the native router)
 add_executable(route_prior_parity tests/models/qwen4exp/kernels/route_prior_parity.cpp)
@@ -934,6 +934,7 @@ add_executable(kv_k8v5_parity tests/models/qwen4exp/kernels/kv_k8v5_parity.cpp)
 target_include_directories(kv_k8v5_parity PRIVATE ${_gpu_include_directories})
 target_link_libraries(kv_k8v5_parity PRIVATE model_qwen4exp_kernels ${_gpu_runtime_target})
 basalt_gpu_test(NAME kv_k8v5_parity COMMAND kv_k8v5_parity)
+set_tests_properties(kv_k8v5_parity PROPERTIES RUN_SERIAL TRUE)   # its host buffers are the suite's biggest single allocation
 # Q4_0 block quantization used by K8V4 V versus a host reference (GPU, synthetic, no model).
 add_executable(kv_q4_parity tests/models/qwen4exp/kernels/kv_q4_parity.cpp)
 target_include_directories(kv_q4_parity PRIVATE ${_gpu_include_directories})

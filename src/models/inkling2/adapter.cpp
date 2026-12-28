@@ -89,6 +89,11 @@ public:
 
 }  // namespace
 
-std::unique_ptr<model::ModelAdapter> make_adapter() { return std::make_unique<Adapter>(); }
+void register_reply_flavor();   // serve/reply_flavor.cpp: this call is what keeps its object linked
+
+std::unique_ptr<model::ModelAdapter> make_adapter() {
+    register_reply_flavor();
+    return std::make_unique<Adapter>();
+}
 
 }  // namespace basalt::models::inkling2

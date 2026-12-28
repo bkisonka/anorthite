@@ -27,6 +27,14 @@ void ck(cudaError_t e, const char* what) {
     }
 }
 
+// E2M1 to nearest, ties to the even code, saturating: the rounding of cvt.rn.satfinite.e2m1x2.f32, which 8.9 lacks
+// (fp4_dense.cu's quantize_kernel and nvfp4_planes.cu round the same way)
+__device__ __forceinline__ unsigned e2m1_rn(float x) {
+    const float a = fabsf(x);
+    const unsigned c = a <= 0.25f ? 0 : a < 0.75f ? 1 : a <= 1.25f ? 2 : a < 1.75f ? 3 : a <= 2.5f ? 4 : a < 3.5f ? 5 : a <= 5.0f ? 6 : 7;
+    return c | (x < 0.0f && c ? 8u : 0u);
+}
+
 __device__ __forceinline__ void quant_group(int64_t r, int b, int cols, int64_t tile_base, uint8_t* codes, uint8_t* srow,
                                             const float (&v)[16], float m, float g, float inv_g) {
     const __nv_fp8_storage_t sb = __nv_cvt_float_to_fp8(m * inv_g * (1.0f / 6.0f), __NV_SATFINITE, __NV_E4M3);
@@ -38,8 +46,12 @@ __device__ __forceinline__ void quant_group(int64_t r, int b, int cols, int64_t 
 #pragma unroll
     for (int j = 0; j < 8; ++j) {
         unsigned short c;
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1000
+        c = (unsigned short) (e2m1_rn(v[2 * j] * inv) | (e2m1_rn(v[2 * j + 1] * inv) << 4));
+#else
         asm("{ .reg .b8 t; cvt.rn.satfinite.e2m1x2.f32 t, %2, %1; cvt.u16.u8 %0, t; }"
             : "=h"(c) : "f"(v[2 * j] * inv), "f"(v[2 * j + 1] * inv));
+#endif
         w2[j >> 2] |= (uint32_t) (c & 0xff) << (8 * (j & 3));
     }
     *reinterpret_cast<uint2*>(codes + r * (cols / 2) + 8 * b) = make_uint2(w2[0], w2[1]);

@@ -24,78 +24,13 @@ struct ForcedDialect {
     ForcedOpening opening = default_forced_opening;   // the call's opening for a tool's name ("" = any tool)
 };
 
-/// json.dumps(text, ensure_ascii=False): the oracle spells a tool's name with it inside Inkling-2's opening.
+/// json.dumps(text, ensure_ascii=False): the oracle spells a tool's name with it inside a dialect's opening.
 inline std::string dumps_text(const std::string& text) {
     std::string out;
     dump_json(Json(text), false, false, out);
     return out;
 }
 
-inline ForcedDialect forced_dialect_of(ToolFlavor flavor) {
-    ForcedDialect d;
-    switch (flavor) {
-        case ToolFlavor::Qwen35:
-            d.reasoning_close = "\n</think>\n\n";
-            break;
-        case ToolFlavor::Qwen4:
-            d.reasoning_close = "</think>";
-            break;
-        case ToolFlavor::Gemma4:
-            d.reasoning_close = Gemma4Parser::CLOSE;
-            d.call_newlines = 0;   // a call follows the thinking's close or the answer directly
-            d.opening = [](const std::string& name) {
-                return Gemma4Parser::CALL + "call:" + (name.empty() ? std::string() : name + "{");
-            };
-            break;
-        case ToolFlavor::Deepseek41:
-            d.reasoning_close = "\n" + DeepseekParser::THINK_END;
-            d.forced_call_ends_reply = true;
-            d.nothink_lead = DeepseekParser::CALLS_GAP;
-            d.opening = [](const std::string& name) {
-                return DeepseekParser::CALLS_START + "\n" + DeepseekParser::INVOKE_START + " name=\"" +
-                       (name.empty() ? std::string() : name + "\">\n");
-            };
-            break;
-        case ToolFlavor::Hy4flash:
-            d.reasoning_close = Hy4Tags().think_end;
-            d.call_newlines = 0;   // the template writes the answer and the calls with nothing between
-            d.opening = [](const std::string& name) {
-                const Hy4Tags t;
-                return t.calls + t.call + name;
-            };
-            break;
-        case ToolFlavor::Inkling2:
-            d.reasoning_close = Inkling2Parser::END;   // a thinking block closes with its own end
-            d.call_newlines = 0;
-            d.thinks_in_blocks = true;
-            d.opening = [](const std::string& name) {
-                if (name.empty()) return Inkling2Parser::HEADER;
-                return Inkling2Parser::HEADER + name + Inkling2Parser::TOOL_JSON + "{\"name\":" + dumps_text(name) +
-                       ",\"args\":";
-            };
-            break;
-        case ToolFlavor::Mistral5:
-            d.reasoning_close = "[/THINK]";
-            d.call_newlines = 0;
-            d.opening = [](const std::string& name) {
-                return std::string("[TOOL_CALLS]") + (name.empty() ? std::string() : name + "[ARGS]");
-            };
-            break;
-        case ToolFlavor::Muse:
-            d.reasoning_close = GlimmerParser::EOM + GlimmerParser::START + GlimmerParser::ROLE;
-            d.call_newlines = 0;
-            d.closes_message_for_call = true;   // a call is a message of its own: the open one ends first
-            d.opening = [](const std::string& name) {
-                if (name.empty()) return std::string(" to=");   // after a `<|start|>assistant`: the message's header
-                return " to=" + name + GlimmerParser::MESSAGE + GlimmerParser::CALLS + "\n<atem:invoke name=\"" + name +
-                       "\">\n";
-            };
-            break;
-        case ToolFlavor::None:
-            break;   // a pack of a flavor the reply parser does not know: the template family's opening
-    }
-    return d;
-}
 
 /// The reply reached, behind a token, the point a forced call's opening goes in at: the thinking is over and the
 /// model began no call (the oracle's `opens` after a token). `state0`: the parser's state before the token.

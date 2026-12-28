@@ -890,6 +890,18 @@ void fused_checks(std::mt19937& rng) {
 }  // namespace
 
 int main(int argc, char** argv) {
+
+    {   // the kernels these tests drive are built for the Blackwell card alone (the ARCH_A target, the packed
+        // E2M1 KV decode): on an older card they have no image, and the test skips (the harness's skip return code)
+        int dev = 0, major = 0, minor = 0;
+        if (cudaGetDevice(&dev) == cudaSuccess
+            && cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess
+            && cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess
+            && !(major == 12 && minor == 0)) {
+            std::printf("SKIP: the kernels are built for the Blackwell card alone (sm_120)\n");
+            return 77;
+        }
+    }
     bool fused_bench = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--bench") != 0) {

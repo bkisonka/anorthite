@@ -46,6 +46,18 @@ constexpr int kSlots = 4, kDrafts = 15, kWindow = 3;
 }  // namespace
 
 int main(int argc, char** argv) {
+
+    {   // the kernels these tests drive are built for the Blackwell card alone (the ARCH_A target, the packed
+        // E2M1 KV decode): on an older card they have no image, and the test skips (the harness's skip return code)
+        int dev = 0, major = 0, minor = 0;
+        if (cudaGetDevice(&dev) == cudaSuccess
+            && cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess
+            && cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess
+            && !(major == 12 && minor == 0)) {
+            std::printf("SKIP: the kernels are built for the Blackwell card alone (sm_120)\n");
+            return 77;
+        }
+    }
     const char* env = std::getenv("BASALT_MUSEGLIMMER_PACK");
     const std::string pack = argc > 1 ? argv[1] : env ? env : "";
     int devices = 0;

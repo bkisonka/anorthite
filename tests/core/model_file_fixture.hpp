@@ -3,6 +3,7 @@
 
 #include "basalt/core/model_file.hpp"
 #include "basalt/platform/clock.hpp"
+#include "basalt/platform/sha256.hpp"
 
 #include <cstring>
 #include <filesystem>
@@ -43,6 +44,9 @@ inline std::string write_model(const fs::path& path, const std::vector<Sec>& sec
         std::memcpy(e.name, secs[i].name.data(), secs[i].name.size());
         e.offset = off;
         e.bytes = secs[i].data.size();
+        // the container's open refuses a section entry with a zero digest (the Anorthite digest
+        // check), a synthetic pack carries the sha256 of its sections - like the generator writes
+        platform::sha256(secs[i].data.data(), secs[i].data.size(), e.sha256);
         std::memcpy(file.data() + sizeof h + i * sizeof e, &e, sizeof e);
     }
     h.file_bytes = file.size();

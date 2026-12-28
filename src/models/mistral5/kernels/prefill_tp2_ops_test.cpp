@@ -761,6 +761,12 @@ void test_pf_turbo_and_moe_sort() {
 int main() {
     int ndev = 0;
     if (cudaGetDeviceCount(&ndev) != cudaSuccess || ndev < 1) { std::printf("SKIP mistral5_prefill_tp2_ops_test: no CUDA device\n"); return 77; }
+    cudaDeviceProp p{};
+    CK(cudaGetDeviceProperties(&p, 0));
+    if (p.major != 12) {   // the tp2 kernels are the ARCH_A build's: on an older card they have no image (seen live on the 3060)
+        std::printf("SKIP mistral5_prefill_tp2_ops_test: the tp2 kernels are built for the Blackwell card alone (sm_120)\n");
+        return 77;
+    }
     test_gdp_scan_prompt_tp2(); test_tp_sliced_fp8_halves(); test_gdp_conv_prep_gram_prompt();
     test_gdp_gate_norm_mxfp8(); test_gdp_scan_tc_tp2(); test_pf_turbo_and_moe_sort(); test_stream_step_sp_pf(); test_sp_exchange();
     test_sp_multipass(); test_idx_prepare_pack_unpack(); test_sp_deferred();

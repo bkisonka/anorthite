@@ -8,7 +8,6 @@
 #include "basalt/core/cuda_cc.hpp"
 #include "basalt/core/model_file.hpp"
 #include "basalt/kernels/bf16_bits.hpp"
-#include "basalt/models/qwen4exp/kernels/cvec.hpp"
 #include "basalt/models/qwen4exp/prefill/prefill.hpp"
 
 namespace basalt::models::qwen4exp::generate {

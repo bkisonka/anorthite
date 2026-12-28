@@ -482,6 +482,13 @@ int main(int argc, char** argv) {
         std::printf("tile PDL parity (PdlScope(true) and PdlScope(true, true) vs plain, spread %d and 12):\n", E);
         {
             int bad_pdl = 0;
+            // PDL launches need compute capability 9.0 and up: below it every launch goes plain, the counts stay 0
+            int pdl_cc_major = 9;
+            {
+                int dev = 0;
+                if (cudaGetDevice(&dev) == cudaSuccess)
+                    cudaDeviceGetAttribute(&pdl_cc_major, cudaDevAttrComputeCapabilityMajor, dev);
+            }
             for (const int spread : {E, 12}) {
                 const auto all = choices_from(rng_ext, RW_EXT, spread);
                 for (const int n : {1, 2, 8, 31, 64, 128, 160}) {
@@ -494,8 +501,9 @@ int main(int argc, char** argv) {
                     basalt::kernels::pdl_count() = 0;
                     run_for(ex, dtb, dgx_ext, F, 0, n, gi, y_fp, h_fp, true, true);
                     const long c_fp = basalt::kernels::pdl_count();
-                    const long exp_pdl = skips_rows(n) ? 2 : 3;
-                    const long exp_fp = exp_pdl - 1;
+                    // PDL launches need compute capability 9.0 and up: below it every launch is plain (the counts 0)
+                    const long exp_pdl = pdl_cc_major >= 9 ? (skips_rows(n) ? 2 : 3) : 0;
+                    const long exp_fp = pdl_cc_major >= 9 ? exp_pdl - 1 : 0;
                     const bool eq_pdl = c_pdl == exp_pdl && !std::memcmp(y_pdl.data(), y_plain.data(), y_plain.size() * 4) &&
                                         !std::memcmp(h_pdl.data(), h_plain.data(), h_plain.size() * 4);
                     const bool eq_fp = c_fp == exp_fp && !std::memcmp(y_fp.data(), y_plain.data(), y_plain.size() * 4) &&
@@ -582,6 +590,14 @@ int main(int argc, char** argv) {
                     bad_256 += !same;
                 }
             }
+            // PDL launches are a programmatic feature of compute capability 9.0 and up: below it launch_pdl goes
+            // plain for every kernel, the pdl counts stay 0 and the runs must still match the plain one bitwise.
+            int pdl_cc_major = 9;
+            {
+                int dev = 0;
+                if (cudaGetDevice(&dev) == cudaSuccess)
+                    cudaDeviceGetAttribute(&pdl_cc_major, cudaDevAttrComputeCapabilityMajor, dev);
+            }
             for (const int n : {1, 8, 128, 160}) {
                 const std::vector<int32_t> gi(all256.begin(), all256.begin() + (size_t) n * K);
                 std::vector<float> y_plain, h_plain, y_pdl, h_pdl, y_fp, h_fp;
@@ -592,8 +608,8 @@ int main(int argc, char** argv) {
                 basalt::kernels::pdl_count() = 0;
                 run_for(ex256, dtb256, dgx_ext, F256, 0, n, gi, y_fp, h_fp, true, true);
                 const long c_fp = basalt::kernels::pdl_count();
-                const long exp_pdl = skips_rows(n) ? 2 : 3;
-                const long exp_fp = exp_pdl - 1;
+                const long exp_pdl = pdl_cc_major >= 9 ? (skips_rows(n) ? 2 : 3) : 0;
+                const long exp_fp = pdl_cc_major >= 9 ? exp_pdl - 1 : 0;
                 const bool eq_pdl = c_pdl == exp_pdl && !std::memcmp(y_pdl.data(), y_plain.data(), y_plain.size() * 4) &&
                                     !std::memcmp(h_pdl.data(), h_plain.data(), h_plain.size() * 4);
                 const bool eq_fp = c_fp == exp_fp && !std::memcmp(y_fp.data(), y_plain.data(), y_plain.size() * 4) &&

@@ -137,7 +137,6 @@ bool host_pin_one_card() {
 bool host_vmm_pin_budget(uint64_t& limit, std::string& why, bool all_devices, const std::vector<int>* devices) {
     return query_host_pin_budget(limit, why, /*host_vmm=*/true, /*current_only=*/!all_devices, devices);
 }
-}
 
 std::vector<uint64_t> ram_pin_slices(std::vector<uint64_t> starts, uint64_t end, uint64_t page, uint64_t target) {
     std::vector<uint64_t> cuts{0};
@@ -543,7 +542,9 @@ bool host_vmm_pin_room(uint64_t& room) {
     uint64_t budget = 0;
     std::string why;
     if (!host_vmm_pin_budget(budget, why)) return false;
-    room = host_vmm_cap(budget, /*shared=*/false);
+    // The per-device cap: upstream kept only the shared cap (shared_host_vmm_cap);
+    // the port's room keeps its own 3 GiB device margin, as host_vmm_cap(budget, false) did.
+    room = budget > (3072ull << 20) ? budget - (3072ull << 20) : 0;
     const HostVmmTrack& track = g_host_vmm_dev[dev];
     if (track.pinned > 0) {
         if (track.budget_known)

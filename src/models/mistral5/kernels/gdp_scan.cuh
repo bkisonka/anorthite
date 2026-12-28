@@ -210,6 +210,9 @@ __device__ __forceinline__ void bulk_copy(void* dst, const void* src, uint32_t b
                  "r"(bytes), "r"(su32(b))
                  : "memory");
 }
+__device__ __forceinline__ void cp_async16(void* dst, const void* src) {
+    asm volatile("cp.async.cg.shared.global [%0], [%1], 16;" ::"r"(su32(dst)), "l"(src) : "memory");
+}
 
 template <int N, int kScanBlkWarps>
 __global__ void __launch_bounds__((kScanBlkWarps + 1) * 32)
@@ -226,6 +229,35 @@ gdp_scan_prompt_kernel(const float* __restrict__ conv, int64_t ld, const float* 
     const int lane = threadIdx.x & 31, wl = threadIdx.x >> 5, part = lane & 7, rl = lane >> 3;
     const int h = blockIdx.x / (kGdpV / kScanBlkRows), v0 = blockIdx.x % (kGdpV / kScanBlkRows) * kScanBlkRows;
     const int qc = heads * kGdpK, kc = heads * N * kGdpK;
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 900
+    (void) empty;   // no bulk copies and no mbarrier accounting on these cards: the ring runs on cp.async and block barriers
+    if (wl == kScanBlkWarps) {   // the producer: a row's float4s over its lanes, kAhead rows ahead of the consumers
+        constexpr int kAhead = kScanStages - 2;   // row r + kAhead takes row r - 2's slot, read before the last barrier
+        const auto put = [&](int r) {
+            const float* cr = conv + (size_t) r * ld;
+            float* dst = stage + (size_t) (r % kScanStages) * RS;
+            for (int i = lane * 4; i < RS; i += 128) {
+                const float* src;
+                if (i < kGdpK) src = cr + (size_t) h * kGdpK + i;
+                else if (i < REC) src = cr + qc + (size_t) h * N * kGdpK + (i - kGdpK);
+                else if (i < VOFF) src = ab + (size_t) r * ld_ab + (size_t) heads * (1 + N) + (size_t) h * kScanRec + (i - REC);
+                else src = cr + qc + kc + ((size_t) h * N + (i - VOFF) / kScanBlkRows) * kGdpV + v0 + (i - VOFF) % kScanBlkRows;
+                cp_async16(dst + i, src);
+            }
+        };
+        for (int r = 0; r < kAhead; ++r) {
+            if (r < rows) put(r);
+            asm volatile("cp.async.commit_group;" ::: "memory");
+        }
+        for (int r = 0; r < rows; ++r) {
+            if (r + kAhead < rows) put(r + kAhead);
+            asm volatile("cp.async.commit_group;" ::: "memory");
+            asm volatile("cp.async.wait_group %0;" ::"n"(kAhead) : "memory");   // row r is in
+            __syncthreads();
+        }
+        return;
+    }
+#else
     if (threadIdx.x == 0) {
         // Each producer announces its own copy. Every consumer lane releases the slot after its last read.
         for (int i = 0; i < kScanStages; ++i) {
@@ -258,6 +290,7 @@ gdp_scan_prompt_kernel(const float* __restrict__ conv, int64_t ld, const float* 
         }
         return;
     }
+#endif
     const int vl = wl * kScanRowsWarp + rl, v = v0 + vl;
     const float* srow = state + ((size_t) h * kGdpV + v) * kGdpK;
     float* orow = state_out + ((size_t) h * kGdpV + v) * kGdpK;
@@ -270,7 +303,11 @@ gdp_scan_prompt_kernel(const float* __restrict__ conv, int64_t ld, const float* 
     const float qscale = 1.0f / sqrtf((float) kGdpK);
     for (int r = 0; r < rows; ++r) {
         const int sl = r % kScanStages;
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 900
+        __syncthreads();   // the producer's barrier of row r
+#else
         mbar_wait(full + sl, (r / kScanStages) & 1);
+#endif
         const float* row = stage + (size_t) sl * RS;
         // Read the coefficients with the keys so their latency overlaps the state dots.
         float sc[kScanRec];
@@ -320,9 +357,11 @@ gdp_scan_prompt_kernel(const float* __restrict__ conv, int64_t ld, const float* 
             }
             s[4 * c] = a[0], s[4 * c + 1] = a[1], s[4 * c + 2] = a[2], s[4 * c + 3] = a[3];
         }
+#if !defined(__CUDA_ARCH__) || __CUDA_ARCH__ >= 900
         // Order every consumer's shared reads before the producer refills this slot.
         asm volatile("fence.proxy.async.shared::cta;" ::: "memory");
         mbar_arrive(empty + sl);
+#endif
     }
 #pragma unroll
     for (int c = 0; c < 4; ++c)

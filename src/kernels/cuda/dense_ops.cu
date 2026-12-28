@@ -184,9 +184,20 @@ static void gating_launch(const In* x, const uint16_t* w_ab, const float* dt, co
     if (gp_clusters())
         gdn_gating_proj_kernel<In, HV><<<dim3((unsigned) ((T + GP_TT - 1) / GP_TT), 1, GP_S), 128, 0, (cudaStream_t) stream>>>(
             x, w_ab, dt, ssm_a, gate, beta, T, K);
-    else
-        gdn_gating_proj_flat_kernel<In, HV><<<(unsigned) ((T + 15) / 16), 32 * GP_S, 0, (cudaStream_t) stream>>>(
+    else {
+        constexpr size_t smem = sizeof(float) * GP_S * 16 * 2 * HV;   // the partial sums; 64 KiB at 64 value heads
+        static thread_local int previous = -1;   // the opt-in is per device and per kernel
+        int dev = 0;
+        if (cudaGetDevice(&dev) != cudaSuccess) (void) cudaGetLastError();
+        else if (dev != previous) {
+            const cudaError_t e = cudaFuncSetAttribute(gdn_gating_proj_flat_kernel<In, HV>,
+                                                       cudaFuncAttributeMaxDynamicSharedMemorySize, (int) smem);
+            if (e != cudaSuccess) { basalt::log::error("basalt", "gdn_gating_proj_flat: %s", cudaGetErrorString(e)); std::exit(1); }
+            previous = dev;
+        }
+        gdn_gating_proj_flat_kernel<In, HV><<<(unsigned) ((T + 15) / 16), 32 * GP_S, smem, (cudaStream_t) stream>>>(
             x, w_ab, dt, ssm_a, gate, beta, T, K);
+    }
 }
 
 void gdn_gating_proj(const float* x, const uint16_t* w_ab, const float* dt, const float* ssm_a, float* gate, float* beta,

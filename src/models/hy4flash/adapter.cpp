@@ -165,7 +165,10 @@ public:
 
 }  // namespace
 
+void register_reply_flavor();   // serve/reply_flavor.cpp: this call is what keeps its object linked
+
 std::unique_ptr<model::ModelAdapter> make_adapter() {
+    register_reply_flavor();
     // The test pack made from the AngelSlim GGUF keeps that file's `general.architecture` (hy_v4_flash) in its gguf_kv, which is
     // what the registry looks an adapter up by; the same adapter is found by it and still reports kArch.
     if (model::find_adapter(kGgufArch) == nullptr) model::register_adapter(std::make_unique<Adapter>(), kGgufArch);

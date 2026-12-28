@@ -163,6 +163,17 @@ std::vector<float> step(const Matrix& x, const std::vector<float>& in, std::vect
 }
 
 int run() {
+    {   // the kernels this test drives are built for the Blackwell card alone (the ARCH_A deepseek41_attn lib):
+        // on an older card they have no image, and the test skips (the harness's skip return code)
+        int dev = 0, major = 0, minor = 0;
+        if (cudaGetDevice(&dev) == cudaSuccess
+            && cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess
+            && cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess
+            && !(major == 12 && minor == 0)) {
+            std::printf("SKIP: the kernels are built for the Blackwell card alone (sm_120)\n");
+            return 77;
+        }
+    }
     dstest::Verdict v;
     std::string err;
     Synthetic s;

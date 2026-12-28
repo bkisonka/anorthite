@@ -232,7 +232,7 @@ public:
     bool set_peer(core::PeerExperts* peer, std::string& err, PeerOptions opts = {});
     /// The bytes `set_peer` needs on both cards (including the host-memory mappings), and in pinned host memory.
     struct PeerMemory { uint64_t main = 0, peer = 0, host = 0; };
-    static PeerMemory peer_memory(const core::ModelGeometry& g, int64_t chunk, int peer_dev);
+    static PeerMemory peer_memory(const core::ModelGeometry& g, int64_t chunk);
     /// gpu-mode peer where only the main card has FP4 tensor cores (a Blackwell main card with an older tier card): the
     /// main card alone decides whether NVFP4 prompt experts run on them.  The caller keeps prompt layers off the other
     /// cards; a tier card's share of a chunk's rows runs through MMQ either way.  Called before the prompt path is sized.

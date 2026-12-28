@@ -297,7 +297,7 @@ inline std::string dump_json_str(const Json& v, bool ensure_ascii, bool compact)
 
 // ------------------------------------------------------------------------------------------------ JSON reading
 /// A strict JSON value scan in the shape python's json.loads and JSONDecoder().raw_decode give the parser:
-/// whole-text loads and leading-value scans with the end offset (gemma4's strings, inkling2's JSON calls).
+/// whole-text loads and leading-value scans with the end offset (the dialects' JSON calls).
 struct JsonScan {
     enum Status { Ok, Error };
     Status status = Error;

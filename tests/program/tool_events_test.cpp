@@ -3,12 +3,12 @@
 // compares the events bit for bit: order, kind, text, and each call's id, name and arguments (the arguments
 // as JSON objects, so only their content must agree). The fixture is regenerated from the oracle by
 // tools/tool_events_golden.py.
-#include "program/serve/deepseek41_parser.hpp"
-#include "program/serve/forced_call.hpp"
+#include "models/deepseek41/serve/reply_parser.hpp"
+#include "program/serve/reply_dispatch.hpp"
 #include "program/serve/gemma4_parser.hpp"
-#include "program/serve/hy4flash_parser.hpp"
-#include "program/serve/inkling2_parser.hpp"
-#include "program/serve/mistral5_parser.hpp"
+#include "models/hy4flash/serve/reply_parser.hpp"
+#include "models/inkling2/serve/reply_parser.hpp"
+#include "models/mistral5/serve/reply_parser.hpp"
 #include "program/serve/museglimmer_parser.hpp"
 #include "program/serve/output_parser.hpp"
 #include "program/serve/qwen4_parser.hpp"
@@ -23,6 +23,7 @@
 #include <vector>
 
 using namespace basalt::program::serve;
+using namespace basalt::program::serve::tcall;
 
 namespace {
 
@@ -33,18 +34,53 @@ int g_skipped = 0;
 bool events_equal(const nlohmann::ordered_json& want, const std::vector<tcall::Event>& got, const char* label);
 
 /// The fixture's dialect names of a forced call as the port's reply flavors.
-tcall::ToolFlavor forced_flavor(const std::string& name) {
-    using F = tcall::ToolFlavor;
-    if (name == "qwen35") return F::Qwen35;
-    if (name == "qwen4") return F::Qwen4;
-    if (name == "gemma4") return F::Gemma4;
-    if (name == "deepseek41") return F::Deepseek41;
-    if (name == "hy4flash") return F::Hy4flash;
-    if (name == "inkling2") return F::Inkling2;
-    if (name == "mistral5") return F::Mistral5;
-    if (name == "museglimmer") return F::Muse;
-    if (name == "base") return F::None;
-    throw std::runtime_error("unknown forced-call dialect " + name);
+// The forced call's rules per dialect name: the built-ins from the dispatch, the line's dialects from
+// their parsers' constants (the test drives the parser classes directly, like the oracle's classes).
+tcall::ForcedDialect forced_by_name(const std::string& name) {
+    if (name == "deepseek41") {
+        tcall::ForcedDialect d;
+        d.reasoning_close = "\n" + DeepseekParser::THINK_END;
+        d.forced_call_ends_reply = true;
+        d.nothink_lead = DeepseekParser::CALLS_GAP;
+        d.opening = [](const std::string& n) {
+            return DeepseekParser::CALLS_START + "\n" + DeepseekParser::INVOKE_START + " name=\"" +
+                   (n.empty() ? std::string() : n + "\">\n");
+        };
+        return d;
+    }
+    if (name == "hy4flash") {
+        tcall::ForcedDialect d;
+        d.reasoning_close = Hy4Tags().think_end;
+        d.call_newlines = 0;
+        d.opening = [](const std::string& n) { const Hy4Tags t; return t.calls + t.call + n; };
+        return d;
+    }
+    if (name == "inkling2") {
+        tcall::ForcedDialect d;
+        d.reasoning_close = Inkling2Parser::END;
+        d.call_newlines = 0;
+        d.thinks_in_blocks = true;
+        d.opening = [](const std::string& n) {
+            if (n.empty()) return Inkling2Parser::HEADER;
+            return Inkling2Parser::HEADER + n + Inkling2Parser::TOOL_JSON + "{\"name\":" + dumps_text(n) +
+                   ",\"args\":";
+        };
+        return d;
+    }
+    if (name == "mistral5") {
+        tcall::ForcedDialect d;
+        d.reasoning_close = "[/THINK]";
+        d.call_newlines = 0;
+        d.opening = [](const std::string& n) {
+            return std::string("[TOOL_CALLS]") + (n.empty() ? std::string() : n + "[ARGS]");
+        };
+        return d;
+    }
+    if (name == "qwen35") return tcall::forced_dialect_of(tcall::ToolFlavor::Qwen35);
+    if (name == "qwen4") return tcall::forced_dialect_of(tcall::ToolFlavor::Qwen4);
+    if (name == "gemma4") return tcall::forced_dialect_of(tcall::ToolFlavor::Gemma4);
+    if (name == "museglimmer") return tcall::forced_dialect_of(tcall::ToolFlavor::Muse);
+    return tcall::forced_dialect_of(tcall::ToolFlavor::None);
 }
 
 /// Every flavor's parser behind one interface (the dialects are standalone, like the oracle's classes).
@@ -190,7 +226,7 @@ void run_primitive(const nlohmann::ordered_json& c) {
         } else if (fn == "forced_call") {
             const auto tools = args.at(1).is_null() ? nullptr : &args.at(1);
             // a third argument names the dialect whose opening the call takes (the oracle dialects' forced_opening)
-            const tcall::ForcedDialect fd = args.size() > 2 ? tcall::forced_dialect_of(forced_flavor(args.at(2).get<std::string>()))
+            const tcall::ForcedDialect fd = args.size() > 2 ? forced_by_name(args.at(2).get<std::string>())
                                                             : tcall::ForcedDialect{};
             const auto [offered, opening] = tcall::forced_call(args.at(0), tools, &fd.opening);
             const auto& want = c.at("expect");
@@ -199,17 +235,17 @@ void run_primitive(const nlohmann::ordered_json& c) {
             else if (!want_null && !(want.at(0) == *offered)) why = "tools";
             else if (opening != (want.at(1).is_null() ? "" : want.at(1).get<std::string>())) why = "opening";
         } else if (fn == "forced_open_point") {   // [dialect, state before, state after, a tag is held, a character waits]
-            const tcall::ForcedDialect fd = tcall::forced_dialect_of(forced_flavor(args.at(0).get<std::string>()));
+            const tcall::ForcedDialect fd = forced_by_name(args.at(0).get<std::string>());
             if (tcall::forced_open_point(fd, args.at(1).get<std::string>(), args.at(2).get<std::string>(),
                                          !args.at(3).get<bool>(), !args.at(4).get<bool>()) != c.at("expect").get<bool>())
                 why = "value";
         } else if (fn == "forced_open_at_end") {   // [dialect, state, a tag is held, a character waits]
-            const tcall::ForcedDialect fd = tcall::forced_dialect_of(forced_flavor(args.at(0).get<std::string>()));
+            const tcall::ForcedDialect fd = forced_by_name(args.at(0).get<std::string>());
             if (tcall::forced_open_at_end(fd, args.at(1).get<std::string>(), !args.at(2).get<bool>(),
                                           !args.at(3).get<bool>()) != c.at("expect").get<bool>())
                 why = "value";
         } else if (fn == "forced_continuation") {   // [dialect, state, buf, header prefix, tail, opening, ended inside the thinking]
-            const tcall::ForcedDialect fd = tcall::forced_dialect_of(forced_flavor(args.at(0).get<std::string>()));
+            const tcall::ForcedDialect fd = forced_by_name(args.at(0).get<std::string>());
             // what finishes a header the model left open is the Muse-Glimmer parser's own answer (message_prefix)
             tcall::GlimmerParser glimmer;
             glimmer.buf = args.at(2).get<std::string>();

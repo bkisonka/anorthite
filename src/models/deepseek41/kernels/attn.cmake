@@ -27,3 +27,9 @@ if(BUILD_TESTING)
   target_link_libraries(ds41_prefill_attn_parity PRIVATE deepseek41_attn ${_gpu_runtime_target})
   basalt_gpu_test(NAME ds41_prefill_attn_parity COMMAND ds41_prefill_attn_parity)
 endif()
+
+# The kernels these tests drive are built for the Blackwell card alone (the ARCH_A deepseek41_attn lib): on an
+# older card the tests skip (the probe in each main returns the skip code).
+set_tests_properties(ds41_attn_mqa_parity ds41_attn_out_parity ds41_q_path_parity
+    ds41_prefill_attn_parity
+    PROPERTIES SKIP_RETURN_CODE 77)

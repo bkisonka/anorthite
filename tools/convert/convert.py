@@ -176,6 +176,7 @@ Every mode writes a version 2 file; its `hc8` section is computed from the file'
 """
 from __future__ import annotations
 
+import argparse
 import gc
 import hashlib
 import json

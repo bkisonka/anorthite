@@ -4,7 +4,7 @@
 // [TOOL_CALLS]/[ARGS] (the same characters written as text are the arguments' own text).
 #pragma once
 
-#include "output_parser.hpp"
+#include "program/serve/output_parser.hpp"
 
 namespace basalt::program::serve {
 namespace tcall {

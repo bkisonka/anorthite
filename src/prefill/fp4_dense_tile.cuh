@@ -7,6 +7,9 @@
 // is FP32 (dst), stored from the accumulators as the plain product's is.
 template <int BT, bool SWIGLU, bool ADD, bool BF, bool F32>
 __global__ __launch_bounds__(kThreads, 1) void kernel(const __grid_constant__ Params p) {
+#ifdef FP4_ADA_PASS
+    __trap();   // never launched below compute capability 9.0 (launch takes kernel_ada there)
+#else
     constexpr int kWarpTokens = BT / 4, kMmaTokens = kWarpTokens / 16;
     constexpr int kSlabBytes = BT * kSlabRows * 2;
     constexpr int branches = SWIGLU ? 2 : 1;
@@ -374,4 +377,5 @@ __global__ __launch_bounds__(kThreads, 1) void kernel(const __grid_constant__ Pa
                 }
             }
     }
+#endif
 }

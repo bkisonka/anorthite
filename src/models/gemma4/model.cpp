@@ -255,8 +255,8 @@ bool Gemma4Model::open_tier(const model::LoadRequest& req, uint64_t need, uint64
         res.copies = need + 2 * (uint64_t) (g.n_expert - h) * room.slot;
         res.homes = res.beside_homes = need;
     } else {
-        const uint64_t attach_b = attach_bytes(pack_, n_ff_pad_, mlp_nvfp4_, ctx_, kv_, mxfp8_experts_, drafter_ != nullptr,
-                                               std::max(req.sessions, 1));
+        const uint64_t attach_b = attach_bytes(pack_, n_ff_pad_, mlp_nvfp4_, ctx_, kv_, mxfp8_experts_, mmq_experts_,
+                                               drafter_ != nullptr, std::max(req.sessions, 1));
         res.copies = attach_b + floor_bytes_ + kSessionOwn + kSessionGraphs;
         res.homes = need > pool_spare_ ? need - pool_spare_ : 0;
         res.modules = 128ull << 20;
@@ -930,7 +930,7 @@ void plan_memory(const model::MemoryAsk& ask, model::MemoryPlan& p) {
         }
     const uint64_t free_b = c.free > c.weights ? c.free - c.weights : 0;
     const core::KvFloorShape shape = kv_floor_shape(pack, kv, drafter, want, (int) n_sess, core::vmm::supported() ? core::vmm::granularity() : 0);
-    const uint64_t attach_b = attach_bytes(pack, n_ff_pad, mlp_nvfp4, want, kv, mxfp8, drafter, (int) n_sess);
+    const uint64_t attach_b = attach_bytes(pack, n_ff_pad, mlp_nvfp4, want, kv, mxfp8, mmq, drafter, (int) n_sess);
     uint64_t extra = 0;
     if (want < 1024 || (g.context_length > 0 && want > g.context_length)) {
         p.why = "--max-context " + std::to_string(want) + " is outside 1,024 .. " + std::to_string(g.context_length);

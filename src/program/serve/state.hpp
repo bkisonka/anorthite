@@ -10,7 +10,7 @@
 #include "first_token_timing.hpp"
 #include "idle_expiry.hpp"
 #include "park_route.hpp"
-#include "reply_tools.hpp"
+#include "reply_dispatch.hpp"
 #include "stay_awake_sync.hpp"
 #include "basalt/core/checkpoint_transfer.hpp"
 #include "basalt/core/conversation_cache.hpp"
@@ -187,6 +187,7 @@ public:
                 }
             }
             reply_flavor_ = tcall::resolve_tool_flavor(proto, pre, arch);
+            reply_spec_ = tcall::registered_reply_flavor(proto, pre, arch);
             if (tcall::rt2_trace())
                 std::fprintf(stderr, "rt2: flavor meta=%s proto='%s' pre='%s' arch='%s' -> %d\n",
                              meta_ok ? "ok" : merr.c_str(), proto.c_str(), pre.c_str(), arch.c_str(),
@@ -194,9 +195,16 @@ public:
         }
         return reply_flavor_;
     }
+    /// The registered flavor's spec for this pack (nullptr for the built-in flavors). Resolved
+    /// together with the flavor; the meta may still be unread at call time - reply_flavor() resolves.
+    const void * reply_spec() {
+        reply_flavor();
+        return reply_spec_;
+    }
     std::mutex reply_flavor_mu{};
     bool reply_flavor_set = false;
     tcall::ToolFlavor reply_flavor_ = tcall::ToolFlavor::None;
+    const void * reply_spec_ = nullptr;   // the registered flavor's spec (reply_dispatch), if the flavor is one
     // the stdin reader thread and split-pipeline worker use this object's state: they end before the object does
     virtual ~Runtime();
     int execute();
@@ -592,6 +600,7 @@ public:
     void take_input(std::string& out);   // in_mu held
     uint64_t requests_taken = 0;
     bool request_active = false;
+    bool req_stopped = false;   // take_input delivered a stop to this request: the parse keeps the flag for it
     std::deque<uint64_t> pending_stops;
     std::deque<std::string> in_lines{};
     bool in_eof{};

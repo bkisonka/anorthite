@@ -31,12 +31,14 @@ inline void check(cudaError_t e, const char* what) {
 
 // A frozen hash for the current card. `frozen` holds the bits as upstream froze them (compute capability 9.0 and up);
 // `ada` holds the same check's bits on an RTX 4090 (compute capability 8.9, CUDA 13.4), which rounds differently. On
-// either card a kernel meant to keep the bits must match its own card's value.
+// either card a kernel meant to keep the bits must match its own card's value. The peer-tier Ampere card (sm_86, the
+// RTX 3060) reproduces the upstream bits here - observed on the acceptance run.
 inline uint64_t frozen_for_device(uint64_t frozen, uint64_t ada) {
-    int dev = 0, major = 0;
+    int dev = 0, major = 0, minor = 0;
     check(cudaGetDevice(&dev), "cudaGetDevice");
     check(cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev), "compute capability");
-    return major >= 9 ? frozen : ada;
+    check(cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev), "compute capability minor");
+    return major >= 9 ? frozen : (minor == 9 ? ada : frozen);
 }
 
 // The peer card runs cuBLAS on its own architecture's kernels: two cards of one model give the reference's bits, two

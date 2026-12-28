@@ -106,8 +106,8 @@ bool run_rope(const GgufFile& gg, dense::Geometry& g, const model::RopeFlags& ro
 
 Loaded::~Loaded() {
     model_.reset();
-    for (auto& [dev, b] : blocks_) {
-        const core::OnDevice on(dev);
+    for (Block& b : blocks_) {
+        const core::OnDevice on(b.dev);
         basalt::core::suspendable::free(b.base);
     }
     if (embd_) cudaFreeHost(embd_);

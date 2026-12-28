@@ -229,16 +229,16 @@ template<int K> using AdaDeep = xt::Cfg<xt::kNvfp4, K, 16, 64, 6>;
 template<class C>
 void gate_up_ada(const Experts& e, const TilePlan& p, const uint16_t* xh, uint16_t* h, cudaStream_t s) {
     const int tiles = xt::max_tiles(p.pairs, e.n_expert, C::TT);
-    launch_tile(xt::gate_up_kernel<xt::kNvfp4, kHidden, C, true>, xt::gate_up_kernel<xt::kNvfp4, kHidden, C, false>,
-                dim3((unsigned) (tiles * (2 * kFf / C::ROWS))), dim3(C::NT), (size_t) C::SMEM, s, plan_of(p), layout_of(e), xh, h);
+    launch_tile<xt::gate_up_kernel<xt::kNvfp4, kHidden, C, true>, xt::gate_up_kernel<xt::kNvfp4, kHidden, C, false>>(
+        dim3((unsigned) (tiles * (2 * kFf / C::ROWS))), dim3(C::NT), (size_t) C::SMEM, s, plan_of(p), layout_of(e), xh, h);
 }
 
-template<class C>
+template<class C, int K>
 void down_ada(const Experts& e, const TilePlan& p, const uint16_t* h, float* y, cudaStream_t s) {
     const int tiles = xt::max_tiles(p.pairs, e.n_expert, C::TT);
-    launch_tile(xt::down_kernel<xt::kNvfp4, kFf, C, NoFinish, true>, xt::down_kernel<xt::kNvfp4, kFf, C, NoFinish, false>,
-                dim3((unsigned) (tiles * (kHidden / C::ROWS))), dim3(C::NT), (size_t) C::SMEM, s, plan_of(p), layout_of(e), h, y,
-                NoFinish{}, false);
+    launch_tile<xt::down_kernel<xt::kNvfp4, K, C, NoFinish, true>, xt::down_kernel<xt::kNvfp4, K, C, NoFinish, false>>(
+        dim3((unsigned) (tiles * (kHidden / C::ROWS))), dim3(C::NT), (size_t) C::SMEM, s, plan_of(p), layout_of(e), h, y,
+        NoFinish{}, false);
 }
 
 void check_shape(const Experts& e, const TilePlan& p, const char* what) {
@@ -320,21 +320,15 @@ void gate_up_tile(const Experts& e, const TilePlan& p, const float* x, int rows,
     if (!tma_device()) {   // below compute capability 9.0: the ada forms of the tile
         const int words = rows * kHidden / 2;
         launch_pdl(rows_kernel<false>, dim3((unsigned) ((words + 255) / 256)), dim3(256), 0, s, x, words, reinterpret_cast<uint32_t*>(xh));
-        if (p.pairs < kAdaDeepPairs) gate_up_ada<AdaSmall<kHidden>>(e, p, xh, h, s);
-        else gate_up_ada<AdaDeep<kHidden>>(e, p, xh, h, s);
-    } else if (compact_sm()) {
-        launch_rows_f16(x, rows, xh, s);
-        if (p.pairs < kCompactGateUp) gate_up_one<GateUpSmallBulk>(e, p, xh, h, s);
-        else if (p.pairs <= kMidGateUp) gate_up_one<GateUpMidCompact>(e, p, xh, h, s);
-        else gate_up_one<GateUpCompact>(e, p, xh, h, s);
-    } else if (p.pairs <= kSmallGateUp) {
-        gate_up_one<GateUpSmall>(e, p, x, h, s);
-    } else {
-        launch_rows_f16(x, rows, xh, s);
-        if (p.pairs <= kBulkGateUp) gate_up_one<GateUpSmallBulk>(e, p, xh, h, s);
-        else if (p.pairs <= kMidGateUp) gate_up_one<GateUpMid>(e, p, xh, h, s);
-        else gate_up_one<GateUp>(e, p, xh, h, s);
-    }
+        if (e.hidden == kOrnWidth) {
+            if (p.pairs < kAdaDeepPairs) gate_up_ada<AdaSmall<kOrnWidth>>(e, p, xh, h, s);
+            else gate_up_ada<AdaDeep<kOrnWidth>>(e, p, xh, h, s);
+        } else {
+            if (p.pairs < kAdaDeepPairs) gate_up_ada<AdaSmall<kHidden>>(e, p, xh, h, s);
+            else gate_up_ada<AdaDeep<kHidden>>(e, p, xh, h, s);
+        }
+    } else if (e.hidden == kOrnWidth) gate_up_nvfp4<kOrnWidth>(e, p, x, rows, xh, h, s);
+    else gate_up_nvfp4<kHidden>(e, p, x, rows, xh, h, s);
     check("moe gate_up_tile");
 }
 
@@ -357,8 +351,10 @@ void down_tile(const Experts& e, const TilePlan& p, const uint16_t* h, float* y,
         check("moe down_tile");
         return;
     }
-    if (!tma_device()) {   // below compute capability 9.0: the ada form of the tile
-        down_ada<AdaSmall<kFf>>(e, p, h, y, s);
+    if (!tma_device()) {   // below compute capability 9.0: the ada form of the tile, at the pack's own width
+        if (e.ff == 256) down_ada<AdaSmall<256>, 256>(e, p, h, y, s);
+        else if (e.ff == kOrnFf) down_ada<AdaSmall<kOrnFf>, kOrnFf>(e, p, h, y, s);
+        else down_ada<AdaSmall<kFf>, kFf>(e, p, h, y, s);
     } else if (e.ff == 256) {
         if (p.pairs < kWideDown) down_one<256, Down256>(e, p, h, y, s);
         else down_one<256, DownWide256>(e, p, h, y, s);

@@ -781,7 +781,8 @@ int main(int argc, char** argv) {
     if (!only_bench) {
         if (!pair_only && (parity_pick == nullptr || match_cases("q I8ROW", parity_pick) || match_cases("qkv I8ROW", parity_pick) ||
                            match_cases("out I8ROW", parity_pick))) {
-            int sms = 0;
+            int sms = 0, dev = 0;
+            cudaGetDevice(&dev);
             cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev);
             ok = i8_dispatch_check(sms) && ok;
         }

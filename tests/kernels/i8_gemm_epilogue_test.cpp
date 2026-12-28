@@ -347,7 +347,17 @@ int cpu_parity_all() {
         int64_t lo, hi, step;
     } found[] = {{"mid", 4096, 2048, false, 129, 4096, 1}, {"split", 4096, 2048, true, 129, 4096, 1},
                  {"stream-K", 2048, 2048, true, 129, 40000, 1}};
+    // The routes the planner picks are the recorded card's own (L2 24/32 MB and up): a smaller-L2 card tunes to its
+    // own L2, so there the route expectations hold only informationally - the outputs' CPU parity is checked either way.
+    int l2_mb = 24;
+    {
+        int dev = 0, l2b = 0;
+        if (cudaGetDevice(&dev) == cudaSuccess && cudaDeviceGetAttribute(&l2b, cudaDevAttrL2CacheSize, dev) == cudaSuccess)
+            l2_mb = l2b >> 20;
+    }
+    const bool route_frozen = l2_mb >= 24;
     for (const auto& f : found) {
+        if (!route_frozen) continue;
         const int64_t t = find_route(f.route, f.lo, f.hi, f.step, f.K, f.rows, f.ws ? ws_bytes : 0);
         if (t == 0) {
             std::printf("FAIL   no token count in [%lld, %lld) takes the %s route at K %lld, rows %lld\n", (long long) f.lo,
@@ -357,6 +367,8 @@ int cpu_parity_all() {
         }
         cases.push_back({f.route, t, f.K, {f.rows}, f.ws, {f.route}});
     }
+    if (!route_frozen)
+        for (auto& c : cases) c.want.route = nullptr;
     for (const Case& c : cases)
         bad += cpu_parity(c.name, c.T, c.K, c.rows, c.pad, c.base, c.ws ? ws : nullptr, c.ws ? ws_bytes : 0, c.want, rng);
     CK(cudaFree(ws));

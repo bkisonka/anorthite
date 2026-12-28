@@ -140,7 +140,18 @@ int mxfp4_section(int C) {
                     sum += part * ue8m0_d(ha[soff + (size_t) hids[i] * (C / 32) + b]) * ue8m0_d(wb[b].e);
                 }
                 const double got = hout[(size_t) hdst[i] * R + r];
-                if (!std::isfinite(got)) worst = INFINITY;
+                if (!std::isfinite(got)) {
+                    static int dbg_n = 0;
+                    if (dbg_n++ < 8)
+                        std::printf("DBG non-finite j=%d i=%d r=%d sum=%.6e got=%.6e a_scale=%u w_scale=%u dw=%p rowaddr=%p codes:",
+                                    j, i, r, sum, got, ha[soff + (size_t) hids[i] * (C / 32)], wb[0].e,
+                                    (void*) dw, (void*) (dw + (size_t) j * stride + (size_t) r * (C / 32) * 17));
+                    if (dbg_n <= 8)
+                        for (int b = 0; b < C / 32 && b < 4; ++b)
+                            std::printf(" %02x%02x%02x%02x", wb[b].qs[0], wb[b].qs[4], wb[b].qs[8], wb[b].qs[12]);
+                    if (dbg_n <= 8) std::printf("\n");
+                    worst = INFINITY;
+                }
                 worst = std::max(worst, std::abs(got - sum) / std::max(1.0, std::abs(sum)));
             }
     // one pair alone: the last expert's first row through a one-row plan

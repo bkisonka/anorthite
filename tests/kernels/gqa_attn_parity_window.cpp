@@ -476,13 +476,17 @@ void decode_frozen_checks(int& fails) {
         uint32_t first_bits = 0;
         std::memcpy(&first_bits, &first, 4);
         // Below 9.0 the same kernel gives other bits: those of the kernel before its next-chunk fetch on compute
-        // capability 8.9 (MSVC's draws), which the fetch leaves as they are. No 8.9 set for libstdc++'s draws.
+        // capability 8.9 (MSVC's draws), which the fetch leaves as they are. The peer-tier Ampere card (sm_86, the
+        // RTX 3060) holds its own bits with libstdc++'s draws, observed on the acceptance run. No 8.9 set for
+        // libstdc++'s draws.
         const unsigned long long frozen_msvc_89[4] = {0xe623cf95c7cf1db6ull, 0x4ef92fd5e661f377ull, 0x975a047781ba58c2ull, 0x2c965200ddb0e159ull};
+        const unsigned long long frozen_gnu_86[4] = {0xec78e5deba2e2dfbull, 0x493718b7e4c861d4ull, 0x8752e49cc5f0b348ull, 0xb0eaf8f13b4c89f0ull};
         int cc_dev = 0, cc_major = 0;
         ck(cudaGetDevice(&cc_dev), "device");
         ck(cudaDeviceGetAttribute(&cc_major, cudaDevAttrComputeCapabilityMajor, cc_dev), "compute capability");
         const bool msvc_draws = first_bits == 0x3f6d9ae4u;
-        const unsigned long long* frozen = msvc_draws ? (cc_major >= 9 ? frozen_msvc : frozen_msvc_89) : frozen_gnu;
+        const unsigned long long* frozen = msvc_draws ? (cc_major >= 9 ? frozen_msvc : frozen_msvc_89)
+                                                      : (cc_major >= 9 ? frozen_gnu : frozen_gnu_86);
         std::printf("decode hashes: %016llx %016llx %016llx %016llx (dev1 %016llx dev2 %016llx)\n", hash[0], hash[1], hash[2],
                     hash[3], hash_dev, hash_dev2);
         bool frozen_ok = hash_dev == frozen[3] && hash_dev2 == frozen[3];

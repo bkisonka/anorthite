@@ -254,6 +254,7 @@ void Runtime::take_input(std::string& out) {
     request_active = true;
     const bool stopped = !pending_stops.empty() && pending_stops.front() == requests_taken;
     if (stopped) pending_stops.pop_front();
+    req_stopped = stopped;   // the parse keeps a flag delivered to this request (the tool_choice clear skips it)
     stop_req.store(stopped || stdin_lost.load());
 }
 
@@ -317,15 +318,12 @@ bool Runtime::try_next_line(std::string& out) {
 
 namespace {
 
-// basalt fork: the chat dialect of a pack's tool flavor - what the oracle's serve/models/* know of it
-// (chat_render.hpp). The Qwen Jinja family and Gemma-4's template read the OpenAI wrapper; the base dialect
-// hands its template the bare function; Mistral-5's and Muse-Glimmer's templates take a system turn anywhere;
-// Inkling-2's has a `minimal` level; Gemma-4's and Muse-Glimmer's renderers name the template's bos_token, and
-// Muse-Glimmer's the day's date; a Qwen4 pack's prompt is its encoder's (qwen4_encoder.hpp). The dialects whose
-// prompt is an encoder of their own beyond Qwen4's (DeepSeek's, Mistral-5's, Ernie's) still render through the
-// Jinja default - not ported.
-ChatDialect chat_dialect_of(const tcall::ToolFlavor flavor) {
+// The chat dialect of a pack's tool flavor: the built-in flavors' fields are spelled below; the flavors
+// a model's serve unit registered carry their fields in the spec (the model's own directory holds the
+// names - the layering rule keeps them out of the shared serve).
+ChatDialect chat_dialect_of(const tcall::ToolFlavor flavor, const tcall::ReplyFlavorSpec * spec) {
     using Kind = ChatDialect::Kind;
+    if (flavor == tcall::ToolFlavor::Registered && spec != nullptr) return spec->chat;
     ChatDialect d;
     switch (flavor) {
         case tcall::ToolFlavor::Qwen35:
@@ -342,24 +340,6 @@ ChatDialect chat_dialect_of(const tcall::ToolFlavor flavor) {
             d.thinking_on_by_default = true;
             d.bos_token = "<bos>";
             break;
-        case tcall::ToolFlavor::Hy4flash:
-            d.tool_shape = ToolShape::Flat;
-            d.kind = Kind::Hy4flash;
-            break;
-        case tcall::ToolFlavor::Inkling2:
-            d.tool_shape = ToolShape::Flat;
-            d.kind = Kind::Inkling2;
-            d.minimal_effort = true;
-            break;
-        case tcall::ToolFlavor::Deepseek41:
-            d.tool_shape = ToolShape::Flat;
-            d.kind = Kind::Deepseek41;
-            break;
-        case tcall::ToolFlavor::Mistral5:
-            d.tool_shape = ToolShape::Flat;
-            d.late_system = true;
-            d.kind = Kind::Mistral5;
-            break;
         case tcall::ToolFlavor::Muse:
             d.tool_shape = ToolShape::Flat;
             d.late_system = true;
@@ -369,7 +349,8 @@ ChatDialect chat_dialect_of(const tcall::ToolFlavor flavor) {
             d.tool_result_fallback_name = "tool";
             break;
         case tcall::ToolFlavor::None:
-            break;   // a pack of a flavor the reply parser does not know: the tools ride as sent
+        case tcall::ToolFlavor::Registered:   // a registration the models' units did not fill: the tools ride as sent
+            break;
     }
     return d;
 }
@@ -610,7 +591,9 @@ int Runtime::init_protocol() {
                 // and the oracle prints the wire's order); the reader thread asks the flavor under its own lock
                 const nlohmann::ordered_json body = nlohmann::ordered_json::parse(payload);
                 const tcall::ToolFlavor flavor = reply_flavor();
-                const ChatDialect dialect = chat_dialect_of(flavor);
+                const tcall::ReplyFlavorSpec * spec =
+                    static_cast<const tcall::ReplyFlavorSpec *>(reply_spec());
+                const ChatDialect dialect = chat_dialect_of(flavor, spec);
                 PreparedChat chat = prepare_chat(body, dialect);
                 const bool add_generation_prompt = body.value("add_generation_prompt", true);
                 // T2: the request's tools ride to the reply parser (the flavor decides whether it runs)
@@ -625,7 +608,8 @@ int Runtime::init_protocol() {
                 std::string tail;
                 if (body.contains("tool_choice") && !body["tool_choice"].is_null()) {
                     const tcall::ToolChoice tc = tcall::apply_tool_choice(
-                        body["tool_choice"], chat.tools, tcall::forced_dialect_of(flavor), thinking_on(chat.kwargs),
+                        body["tool_choice"], chat.tools, tcall::forced_dialect_of(flavor, spec),
+                        thinking_on(chat.kwargs),
                         flavor != tcall::ToolFlavor::None);
                     if (tc.none) tools_json.clear();   // the reply's parser gets no tools either
                     if (!tc.force.empty()) {

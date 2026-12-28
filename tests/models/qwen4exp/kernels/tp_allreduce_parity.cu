@@ -657,6 +657,22 @@ void run_link(TpLink link, const char* name, bool bench, bool decode_only = fals
 }  // namespace
 
 int main(int argc, char** argv) {
+
+    {   // the kernels these tests drive are built for the Blackwell card alone (the ARCH_A target, the packed
+        // E2M1 KV decode), and the pair runs need every visible card to be one: on any other card or a lone
+        // Blackwell card they have no image or no peer, and the test skips (the harness's skip return code)
+        int nd = 0, all12 = cudaGetDeviceCount(&nd) == cudaSuccess && nd >= 2;
+        for (int d = 0; all12 && d < nd; ++d) {
+            int major = 0, minor = 0;
+            all12 = cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, d) == cudaSuccess
+                    && cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, d) == cudaSuccess
+                    && major == 12 && minor == 0;
+        }
+        if (!all12) {
+            std::printf("SKIP: the TP kernels are built for the Blackwell cards alone (sm_120), and the pair needs two\n");
+            return 77;
+        }
+    }
     const bool bench = argc > 1 && std::strcmp(argv[1], "--bench") == 0;
     int count = 0;
     if (cudaGetDeviceCount(&count) != cudaSuccess || count < 1) {

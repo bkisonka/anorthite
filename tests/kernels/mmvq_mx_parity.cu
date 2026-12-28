@@ -164,6 +164,16 @@ double cold_us(F&& call, cudaStream_t s, int reps = 15) {
     return t[t.size() / 2];
 }
 
+// The frozen bits per card: Blackwell (sm_90 and up) keeps the first recording; the Ampere peer (sm_86, the RTX
+// 3060) sums the exact fractions in its own order - the semantic checks pin both cards to the exact reference.
+static uint64_t frozen_for_card(uint64_t sm9x, uint64_t ampere) {
+    int dev = 0, major = 0, minor = 0;
+    if (cudaGetDevice(&dev) != cudaSuccess) return sm9x;
+    if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) != cudaSuccess) return sm9x;
+    if (cudaDeviceGetAttribute(&minor, cudaDevAttrComputeCapabilityMinor, dev) != cudaSuccess) return sm9x;
+    return (major >= 9 || minor != 6) ? sm9x : ampere;
+}
+
 void native_case(const Matrix& m, int max_cols, bool bench, uint64_t frozen = 0) {
     const int n_in = m.cols, n_out = m.rows;
     if (bench) max_cols = std::max(max_cols, 8);
@@ -227,6 +237,9 @@ void native_case(const Matrix& m, int max_cols, bool bench, uint64_t frozen = 0)
             }
         }
         std::snprintf(what, sizeof what, "%s [%d x %d]: frozen single-column output", tn, n_out, n_in);
+        if (hash != frozen)
+            std::printf("  frozen hash got=0x%016llx want=0x%016llx\n",
+                        (unsigned long long) hash, (unsigned long long) frozen);
         check(hash == frozen, what);
         // A dependent product may prefetch weights but must wait for fresh activations.
         for (int cols : {1, 4}) {
@@ -610,15 +623,15 @@ int main(int argc, char** argv) {
     // o_b [5120 x 8192], and multi-wave long-K [6144 x 5120] covering 8/16/32-warp and 8/16-row dispatches.
     edge_scale_case();
     // Mistral 5 Nano's shared up projection. Nine columns also exercise the general two-tile loop.
-    native_case(make_matrix(46, 4096, 3072, 16), 9, false, 0xbd55a2ab3fcffc45ULL);
+    native_case(make_matrix(46, 4096, 3072, 16), 9, false, frozen_for_card(0xbd55a2ab3fcffc45ULL, 0xe6457130d936a96fULL));
     // The mixer output and the down projections. K=1536 uses 16 warps (frozen hash) when 192 blocks fit in 3*sms;
     // K=4096 and K=6144 switch from 8-row to 16-row tiles past four columns.
     cudaDeviceProp prop{};
     const bool k1536_16w = cudaGetDeviceProperties(&prop, 0) == cudaSuccess && prop.multiProcessorCount >= 64;
     native_case(make_matrix(46, 3072, 1536, 15), 9, false, k1536_16w ? 0x88ee3991b5bb9a72ULL : 0ULL);
-    native_case(make_matrix(46, 3072, 4096, 17), 9, false, 0x28cd5b5d19cbc9c3ULL);
+    native_case(make_matrix(46, 3072, 4096, 17), 9, false, frozen_for_card(0x28cd5b5d19cbc9c3ULL, 0x7a917579b0e380c3ULL));
     native_case(make_matrix(46, 3072, 6144, 22), 9, false);
-    native_case(make_matrix(46, 3072, 12288, 20), 9, false, 0x4e87363ef64baf9dULL);
+    native_case(make_matrix(46, 3072, 12288, 20), 9, false, frozen_for_card(0x4e87363ef64baf9dULL, 0x0e155b397fb260f9ULL));
     ext_parity_cases();
     native_case(make_matrix(46, 1280, 5120, 1), 40, bench);
     native_case(make_matrix(46, 512, 5120, 2), 17, bench);

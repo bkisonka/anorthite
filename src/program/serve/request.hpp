@@ -167,7 +167,7 @@ protected:
     std::string reply_tail;                      // the last characters the parser was fed (the oracle's `tail`)
     // A call the reply opens must name a tool the request offered. The oracle passes on any name the model writes
     // (its parsers do not look at the request's tools); a client would then run a tool it never offered - seen on
-    // Qwen3.8-FN with tool_choice required on a greeting: web_search. The owner's rule (25.12): a call is deliberate
+    // a call naming a tool the request never offered (seen live). The owner's rule (25.12): a call is deliberate
     // or it is no call - the reply ends with the reason instead (request_finish.cpp).
     std::set<std::string> reply_tool_names;      // the names the request's tools carry
     std::string reply_bad_call;                  // the name a call gave that the request did not offer

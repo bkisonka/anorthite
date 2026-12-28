@@ -4,7 +4,7 @@
 // `<｜DSML｜ parameter name="P" string="true|false">` values are text or JSON.
 #pragma once
 
-#include "output_parser.hpp"
+#include "program/serve/output_parser.hpp"
 
 namespace basalt::program::serve {
 namespace tcall {

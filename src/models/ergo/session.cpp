@@ -290,7 +290,7 @@ private:
         if (!store_) return true;
         const model::LoadRequest& flags = m_.flags();
         usage_.open(g_.n_moe_layers() * g_.n_expert);
-        profile_.open(g_.n_layers, g_.n_dense, g_.n_expert, flags.expert_profile_save, flags.expert_profile_save_min);
+        profile_.open(g_.n_layers, g_.n_dense, g_.n_expert, flags.expert_profile_save, flags.paths.front(), flags.expert_profile_save_min);
         if (!flags.expert_profile.empty() && !profile_.read(flags.expert_profile, usage_, err)) return false;
         card_tier_.open(usage_, *store_, g_.n_expert);
         bool ok = true;

@@ -1,7 +1,7 @@
 // src/program/serve/output_parser.hpp - the streaming output parser, ported 1:1 from the python oracle's
 // serve/output_parser.py (F4): the JSON prefixes (JsonPrefix/JsonCall), the code tracking (CodeTracker), the
-// by-text OutputParser state machine and ends_in_a_quote. The dialect parsers (qwen4, gemma4, deepseek41,
-// hy4flash, inkling2, mistral5, museglimmer) build on the primitives in tool_calls.hpp and the classes here.
+// by-text OutputParser state machine and ends_in_a_quote. The dialect parsers (the models' own, in their
+// serve directories) build on the primitives in tool_calls.hpp and the classes here.
 #pragma once
 
 #include "tool_calls.hpp"

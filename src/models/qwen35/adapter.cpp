@@ -96,7 +96,12 @@ private:
 
 }  // namespace
 
-std::unique_ptr<model::ModelAdapter> make_adapter() { return std::make_unique<Adapter>(false); }
+void register_reply_flavor();   // serve/reply_flavor.cpp: this call is what keeps its object linked
+
+std::unique_ptr<model::ModelAdapter> make_adapter() {
+    register_reply_flavor();
+    return std::make_unique<Adapter>(false);
+}
 std::unique_ptr<model::ModelAdapter> make_moe_adapter() { return std::make_unique<Adapter>(true); }
 
 }  // namespace basalt::models::qwen35

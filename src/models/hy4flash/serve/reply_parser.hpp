@@ -5,7 +5,7 @@
 // as it is, any other value as JSON. The official token suffix rides in the tags.
 #pragma once
 
-#include "output_parser.hpp"
+#include "program/serve/output_parser.hpp"
 
 namespace basalt::program::serve {
 namespace tcall {

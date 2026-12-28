@@ -828,6 +828,9 @@ void plan_memory(const model::MemoryAsk& ask, model::MemoryPlan& p) {
         // than one small expert into the bytes granted for a single largest blob.
         const int64_t room_slots = std::max<int64_t>(room, 0) / (int64_t) slot;
         const uint64_t tail = c.kv_full > c.kv ? c.kv_full - c.kv : 0;
+        const int64_t left = room_slots - (int64_t) ((tail + slot - 1) / slot);
+        int64_t slots = std::min(room_slots, n_experts);
+        if (o.expert_cache > 0) slots = std::min<int64_t>(slots, o.expert_cache);
         int64_t full = 0;
         if (!k.profile_ranked.empty()) {
             // the start re-spends the uniform sizing's budget on the ranked profile's real blob sizes (cache_size):
@@ -841,20 +844,11 @@ void plan_memory(const model::MemoryAsk& ask, model::MemoryPlan& p) {
             full = std::min<int64_t>(s.full, slots);
             c.expert_bytes = s.bytes;
         } else {
-            const int64_t left = room_slots - (int64_t) ((tail + slot - 1) / slot);
             full = std::clamp<int64_t>(left, 0, slots);
             c.expert_bytes = (uint64_t) slots * slot;
         }
         c.experts = slots;
         c.experts_full = full;
-        p.cards.push_back(c);
-        on_gpus_full = full;
-        if (peer) {   // the peers hold the experts the main card lacks, then copies of its coldest (TierPeers)
-            int64_t dealt = 0;
-            for (const model::CardMemory& q : peer_cards(ask, r, g, slots, la.pinned, head_form, n_vocab, peer_prompt.peer, p))
-                dealt += q.experts;
-            on_gpus_full = std::min<int64_t>(n_experts, full + dealt);
-        }
         p.cards.push_back(c);
         on_gpus_full = c.experts_full;
         if (peer && p.why.empty()) {   // peers can take the rest of the ranking, then copies unless exclusive

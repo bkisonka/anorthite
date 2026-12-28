@@ -556,7 +556,10 @@ __global__ void __launch_bounds__(32 * GP_S)
     __trap();
 #else
     constexpr int GP_NF = 2 * GP_HV / 8;
-    __shared__ __align__(16) float part[GP_S][16][2 * GP_HV];   // 48 KiB at 48 value heads
+    // The partial sums ride in dynamic shared memory, opted in by the launcher (gating_launch): at 64 value heads the
+    // array is 64 KiB, past the 48 KiB static limit. The bits are the static form's — same array, same order.
+    extern __shared__ __align__(16) float dyn_smem[];
+    auto part = reinterpret_cast<float(*)[16][2 * GP_HV]>(dyn_smem);
     const int tid = threadIdx.x, warp = tid >> 5, lane = tid & 31, g = lane >> 2, c = lane & 3;
     const int rank = warp;
     const int64_t tile0 = (int64_t) blockIdx.x * 16, t0 = tile0;

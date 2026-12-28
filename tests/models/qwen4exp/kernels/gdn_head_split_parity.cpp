@@ -673,7 +673,11 @@ void bench(int ndev) {
 
 int main(int argc, char** argv) {
     int ndev = 0;
-    CK(cudaGetDeviceCount(&ndev));
+    if (cudaGetDeviceCount(&ndev) != cudaSuccess || ndev < 2) {
+        // the peer's share rides the second card: one card has no peer to split with (the pair phase covers it)
+        std::printf("gdn_head_split_parity: two cards needed, skipped (%d)\n", ndev);
+        return 77;
+    }
     cudaDeviceProp p{};
     CK(cudaGetDeviceProperties(&p, 0));
     g_cluster = p.major >= 9;

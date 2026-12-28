@@ -114,3 +114,17 @@ if(BUILD_TESTING)
   basalt_gpu_test(NAME museglimmer_stq_prompt_parity COMMAND museglimmer_stq_prompt_parity)
   set_tests_properties(museglimmer_stq_prompt_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
 endif()
+
+# The kernels these tests drive are built for the Blackwell card alone (ARCH_A, the packed E2M1 KV decode): on an
+# older card the tests skip (the probe in each main returns the skip code).
+set_tests_properties(museglimmer_forward museglimmer_draft museglimmer_batch_draft museglimmer_kv_state
+    museglimmer_attn_w4a4 museglimmer_attn_parity museglimmer_attn_decode_parity museglimmer_glue_parity
+    museglimmer_mx8_parity museglimmer_kv_nvfp4_parity museglimmer_stq_dense_parity museglimmer_stq_prompt_parity
+    museglimmer_skip_resume
+    PROPERTIES SKIP_RETURN_CODE 77)
+
+# The pack's tests hold the model in the card's memory (about 19 GiB a side): two in parallel do not
+# fit, so they run one at a time (ctest -jN would otherwise make them evict each other into OOM).
+set_tests_properties(museglimmer_forward museglimmer_draft museglimmer_batch_draft museglimmer_kv_state
+    museglimmer_attn_w4a4 museglimmer_skip_resume
+    PROPERTIES RUN_SERIAL TRUE)
