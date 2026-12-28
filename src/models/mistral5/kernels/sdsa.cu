@@ -644,11 +644,7 @@ __global__ void __launch_bounds__(kAttnThreads, 2) attend_rows_small_kernel(
     const int r = r0 + (int) blockIdx.x;
     const int32_t n = pos[r] + 1;
     const int32_t nk = n > top_k ? top_k : n;
-    constexpr bool kCanTc = (F == KvFmt::Int8)
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 1200
-                            || (F == KvFmt::Fp8)
-#endif
-        ;
+    constexpr bool kCanTc = (F == KvFmt::Int8) || (F == KvFmt::Fp8);
     if constexpr (kCanTc) {
         if (nk > kAttnChunk) return;
     }
