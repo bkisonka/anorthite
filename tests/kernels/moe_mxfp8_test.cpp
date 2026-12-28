@@ -168,7 +168,28 @@ int mxfp4_section(int C) {
     std::vector<float> alone(R);
     ck(cudaMemcpy(alone.data(), dout + (size_t) hdst[hb[last]] * R, R * 4, cudaMemcpyDeviceToHost), "copy");
     const bool same = std::memcmp(alone.data(), hout.data() + (size_t) hdst[hb[last]] * R, R * 4) == 0;
-    std::printf("moe_mxfp8 MXFP4 weights: max_rel=%.3e, a pair alone %s\n", worst, same ? "the same bits" : "DIFFERS");
+    // Step-1 follow-up: "the same bits" above only compares the two plans with each other. Check the one-row
+    // result against the double reference too - if it is wrong the same way, the failure does not need a full plan.
+    double alone_worst = 0.0;
+    {
+        const int i = hb[last], t = hids[i];
+        const auto* wb0 = reinterpret_cast<const block_mxfp4*>(hw.data() + last * stride);
+        for (int r = 0; r < R; ++r) {
+            const auto* wb = wb0 + (size_t) r * (C / 32);
+            double sum = 0.0;
+            for (int b = 0; b < C / 32; ++b) {
+                double part = 0.0;
+                for (int k = 0; k < 32; ++k) {
+                    const unsigned c = k < 16 ? wb[b].qs[k] & 15 : wb[b].qs[k - 16] >> 4;
+                    part += e4m3_d(ha[(size_t) t * C + b * 32 + k]) * e2m1_d(c);
+                }
+                sum += part * ue8m0_d(ha[soff + (size_t) t * (C / 32) + b]) * ue8m0_d(wb[b].e);
+            }
+            alone_worst = std::max(alone_worst, std::abs((double) alone[r] - sum) / std::max(1.0, std::abs(sum)));
+        }
+    }
+    std::printf("moe_mxfp8 MXFP4 weights: max_rel=%.3e, a pair alone %s (alone max_rel vs reference %.3e)\n", worst,
+                same ? "the same bits" : "DIFFERS", alone_worst);
 
     // The squared-ReLU epilogue (cap 2: the clamp bites) into MXFP8 planes of the scattered rows, against the FP32
     // product's rows through the same relu2 and quantizer on the host (the host's tanhf may differ from the card's in

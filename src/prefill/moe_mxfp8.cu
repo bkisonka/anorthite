@@ -562,7 +562,13 @@ __global__ __launch_bounds__(kThreads, W4 ? 2 : 1) void gemm_kernel(const GemmAr
 #pragma unroll
                     for (int cc = 0; cc < 2; ++cc) {
                         const int sr = b_tile_row<SWIGLU>(warp_n, r) + 2 * tig + cc;
-                        if constexpr (W4) {
+                        if constexpr (Sectors || CM) {
+                            // the staged scales of both sectors and column-major tiles live in their own slot
+                            // ([4 warp_n][4 KS][32 rows] at bs + 8192): one UE8M0 byte per (row, KS), byte KS at 32 * KS
+                            const uint8_t* scales = bs + 8192 + warp_n * 128 + (sr & 31);
+                            sb_w[r][cc] = (unsigned) scales[0] | (unsigned) scales[32] << 8 | (unsigned) scales[64] << 16 |
+                                          (unsigned) scales[96] << 24;
+                        } else if constexpr (W4) {
                             // the row's four group scales (block_mxfp4's leading e byte: every 17-byte block opens
                             // with it) sit in the staged row at pad + 0/17/34/51 - the same aligned-down slot the
                             // codes' mma reads through bp; the widest offset, 51 + pad, never passes the 80-byte slot
@@ -596,23 +602,35 @@ __global__ __launch_bounds__(kThreads, W4 ? 2 : 1) void gemm_kernel(const GemmAr
                             const uint32_t y = __byte_perm(w[64], w[96], perm);
                             const unsigned shift = r < 2 ? 0 : 4;
                             const unsigned mask = __shfl_sync(0xffffffffu, sfb_mask[r], (int) ((threadIdx.x & 28u) | (unsigned) KS));
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1000
+                            const unsigned m4 = mask ? 0x0F0F0F0Fu : 0u;
+                            b0 = e2m1_e4m3x4((x >> shift) & m4);   // the nibbles (low pair of every word, then the high one)
+                            b1 = e2m1_e4m3x4((y >> shift) & m4);   // down to bits 3..0 for the converter
+#else
                             b0 = ((x >> shift) << 2) & mask;
                             b1 = ((y >> shift) << 2) & mask;
+#endif
                         } else if constexpr (CM) {   // bytes 4t..4t+3 of block KS's pairs, swizzled per KS plane
                             const uint32_t x = *reinterpret_cast<const uint32_t*>(bp[r] + KS * 2048);
                             const unsigned mask = __shfl_sync(0xffffffffu, sfb_mask[r], (int) ((threadIdx.x & 28u) | (unsigned) KS));
-                            b0 = (x << 2) & mask;
+#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1000
+                            const unsigned m4 = mask ? 0x0F0F0F0Fu : 0u;
+                            b0 = e2m1_e4m3x4(x & m4);          // the low nibbles are codes 4t..4t+3, already in place
+                            b1 = e2m1_e4m3x4((x >> 4) & m4);   // the high nibbles down to bits 3..0
+#else
+                            b0 = (x << 2) & mask;   // E2M1 codes where the MMA reads them: bits 5..2
                             b1 = (x >> 2) & mask;
+#endif
                         } else if constexpr (W4) {   // bytes 4t..4t+3 of block KS's pairs (from a 4-byte-aligned row: funnel two words)
                             constexpr int kOff = (KS * kB4Block + 1) & 3;
                             const uint32_t* w = reinterpret_cast<const uint32_t*>(bp[r] + KS * kB4Block + 1 - kOff + 4 * tig);
                             const uint32_t x = kOff ? __funnelshift_r(w[0], w[1], 8 * kOff) : w[0];
+                            const unsigned mask = __shfl_sync(0xffffffffu, sfb_mask[r], (int) ((threadIdx.x & 28u) | (unsigned) KS));
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1000
-                            const unsigned mask = __shfl_sync(0xffffffffu, sfb_mask[r], (int) ((threadIdx.x & 28u) | (unsigned) KS));
-                            b0 = e2m1_e4m3x4((x << 2) & mask);
-                            b1 = e2m1_e4m3x4((x >> 2) & mask);
+                            const unsigned m4 = mask ? 0x0F0F0F0Fu : 0u;
+                            b0 = e2m1_e4m3x4(x & m4);          // the low nibbles are codes 4t..4t+3, already in place
+                            b1 = e2m1_e4m3x4((x >> 4) & m4);   // the high nibbles down to bits 3..0
 #else
-                            const unsigned mask = __shfl_sync(0xffffffffu, sfb_mask[r], (int) ((threadIdx.x & 28u) | (unsigned) KS));
                             b0 = (x << 2) & mask;   // E2M1 codes where the MMA reads them: bits 5..2
                             b1 = (x >> 2) & mask;
 #endif
@@ -624,21 +642,6 @@ __global__ __launch_bounds__(kThreads, W4 ? 2 : 1) void gemm_kernel(const GemmAr
                         }
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1000
                         const float sb0 = ue8m0_f(sb_w[r][0] >> (8 * KS)), sb1 = ue8m0_f(sb_w[r][1] >> (8 * KS));
-                        if constexpr (W4) {
-                            if (a.w_cols == 512 && j == 1 && rb == 0 && r == 1 && warp == 0 && lane == 0 && kt == 0) {
-                                const uint8_t* srcd = w_src + (size_t) b_row<SWIGLU>(rb, 8, a.half) * row_bytes +
-                                                      (size_t) kt * kB4Row;
-                                const int padd = (int) (reinterpret_cast<uintptr_t>(srcd) & 15u);
-                                const uint8_t* zz = bs + 8 * kB4RowStride + padd;
-                                int fd = -1;
-                                for (int q = 0; q < 68; ++q)
-                                    if (zz[q] != srcd[q]) { fd = q; break; }
-                                printf("M4 fd=%d pad=%d sbw=%02x/%02x/%02x/%02x gmem=%02x/%02x/%02x/%02x slot0=%02x\n",
-                                       fd, padd, (unsigned) sb_w[1][0] & 255, (unsigned) (sb_w[1][0] >> 8) & 255,
-                                       (unsigned) (sb_w[1][0] >> 16) & 255, (unsigned) (sb_w[1][0] >> 24) & 255,
-                                       srcd[0], srcd[17], srcd[34], srcd[51], zz[0]);
-                            }
-                        }
 #pragma unroll
                         for (int mt = 0; mt < LiveMT; ++mt) {
                             mma_mxfp8_ada(acc[mt][r], af[mt], b0, b1, ue8m0_f(sa_w[mt][0] >> (8 * KS)),

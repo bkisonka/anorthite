@@ -51,8 +51,9 @@ PREFILL_COPIES = {"16K": 1, "64K": 4}   # the bench document repeated to each de
 
 
 # ---------------------------------------------------------------- HTTP
-def get_json(url: str, timeout: float = 10.0):
-    with urllib.request.urlopen(url, timeout=timeout) as r:
+def get_json(url: str, timeout: float = 10.0, headers: dict | None = None):
+    req = urllib.request.Request(url, headers=headers or {})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -66,18 +67,19 @@ def num(v):
 
 
 class Server:
-    def __init__(self, base: str, model: str | None, seed: int, timeout: float):
+    def __init__(self, base: str, model: str | None, seed: int, timeout: float, bearer: str = ""):
         self.base = base.rstrip("/")
         if self.base.endswith("/v1"):
             self.base = self.base[:-3]
         self.timeout = timeout
         self.seed = seed
+        self.auth = {"Authorization": f"Bearer {bearer}"} if bearer else {}
         self.health = {}
         try:
             self.health = get_json(self.base + "/health")
         except Exception:
             pass
-        models = get_json(self.base + "/v1/models")
+        models = get_json(self.base + "/v1/models", headers=self.auth)
         data = models.get("data") or []
         if not data and not model:
             raise SystemExit(f"{self.base}/v1/models lists no model")
@@ -90,7 +92,7 @@ class Server:
         """One streamed chat completion: its text, the server's usage and timings, and the client clock."""
         body = dict(body, model=self.model, stream=True, stream_options={"include_usage": True})
         req = urllib.request.Request(self.base + "/v1/chat/completions", data=json.dumps(body).encode(),
-                                     headers={"content-type": "application/json"})
+                                     headers={"content-type": "application/json", **self.auth})
         t0 = time.perf_counter()
         t_first = None
         content, reasoning = [], []
@@ -616,6 +618,7 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=7, help="sampling seed of the community requests (default %(default)s)")
     ap.add_argument("--timeout", type=float, default=900.0, help="seconds per community request (default %(default)s)")
     ap.add_argument("--no-ecc", action="store_true", help="skip the ECC check")
+    ap.add_argument("--bearer", default="", help="bearer token for servers behind auth (sent as Authorization)")
     ap.add_argument("--out", help="also write every measurement to this JSON file")
     a = ap.parse_args()
 
@@ -624,7 +627,7 @@ def main() -> int:
         ap.error("--tests takes community and/or modeldock")
     start = dt.datetime.now().astimezone()
     try:
-        srv = Server(a.url, a.model, a.seed, a.timeout)
+        srv = Server(a.url, a.model, a.seed, a.timeout, bearer=a.bearer)
     except Exception as e:
         print(f"no server at {a.url}: {e}\nstart the engine's server first; this script does not start one")
         return 2
