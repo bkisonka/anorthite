@@ -349,11 +349,15 @@ long long check_mapped(const Card& whole, const GdnHeadSlice& g, int T, const st
         const auto mg = pack_rows(down(ga, (size_t) T * HV), HV, v1, T), mb = pack_rows(down(be, (size_t) T * HV), HV, v1, T);
         const auto my = down((const uint8_t*) y, yb);
         const size_t c = (size_t) g.c(), nv = (size_t) g.nv();
-        d += diff_slice(wh.data(), C * 4, mh.data(), c * 4, 4, qr, T);
-        d += diff_slice(wq.data(), C * 4, mq.data(), c * 4, 4, qr, T);
-        d += diff_slice(wg.data(), HV * 4, mg.data(), nv * 4, 4, v1, T);
-        d += diff_slice(wb.data(), HV * 4, mb.data(), nv * 4, 4, v1, T);
-        d += diff_slice(wy.data(), (ZV / 32) * Q81, my.data(), (zv / 32) * Q81, Q81, vb, T);
+        const long long dh = diff_slice(wh.data(), C * 4, mh.data(), c * 4, 4, qr, T);
+        const long long dq = diff_slice(wq.data(), C * 4, mq.data(), c * 4, 4, qr, T);
+        const long long dg = diff_slice(wg.data(), HV * 4, mg.data(), nv * 4, 4, v1, T);
+        const long long db = diff_slice(wb.data(), HV * 4, mb.data(), nv * 4, 4, v1, T);
+        const long long dy = diff_slice(wy.data(), (ZV / 32) * Q81, my.data(), (zv / 32) * Q81, Q81, vb, T);
+        if (dh || dq || dg || db || dy)
+            std::printf("    mapped diffs: h %lld qkv %lld gate %lld beta %lld yq %lld (k0 %d nk %d T %d split %d)\n",
+                        dh, dq, dg, db, dy, g.k0, g.nk, T, split);
+        d += dh + dq + dg + db + dy;
     }
     if (std::memcmp(down(whole.state, st0.size()).data(), st0.data(), st0.size() * 4) != 0) {
         std::printf("    state written in place\n");
@@ -674,9 +678,12 @@ void bench(int ndev) {
 int main(int argc, char** argv) {
     int ndev = 0;
     if (cudaGetDeviceCount(&ndev) != cudaSuccess || ndev < 2) {
-        // the peer's share rides the second card: one card has no peer to split with (the pair phase covers it)
-        std::printf("gdn_head_split_parity: two cards needed, skipped (%d)\n", ndev);
-        return 77;
+        // the peer's share rides the second card: one card has no peer to split with (the pair phase covers it);
+        // BASALT_GHS_ONE_CARD=1 runs the degenerate both-ranks-on-one-card form for debugging
+        if (!std::getenv("BASALT_GHS_ONE_CARD")) {
+            std::printf("gdn_head_split_parity: two cards needed, skipped (%d)\n", ndev);
+            return 77;
+        }
     }
     cudaDeviceProp p{};
     CK(cudaGetDeviceProperties(&p, 0));

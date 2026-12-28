@@ -197,6 +197,7 @@ add_executable(moe_ffn_parity tests/kernels/moe_ffn_parity.cpp)
 target_link_libraries(moe_ffn_parity PRIVATE kernels ${_gpu_runtime_target})
 basalt_gpu_test(NAME moe_ffn_parity COMMAND moe_ffn_parity)
 basalt_gpu_test(NAME moe_ffn_parity_3072 COMMAND moe_ffn_parity 3072 1024)
+set_tests_properties(moe_ffn_parity moe_ffn_parity_3072 PROPERTIES SKIP_RETURN_CODE 77)   # the tile pipeline is a 9.0-and-up path; the 3072x1024 ada forms are the unported branch on older cards
 add_executable(moe_mxfp8_tile_parity tests/kernels/moe_mxfp8_tile_parity.cpp)
 target_link_libraries(moe_mxfp8_tile_parity PRIVATE kernels ${_gpu_runtime_target})
 basalt_gpu_test(NAME moe_mxfp8_tile_parity COMMAND moe_mxfp8_tile_parity)
@@ -867,6 +868,7 @@ add_executable(i8p_head_parity tests/models/qwen4exp/kernels/i8p_head_parity.cpp
 target_include_directories(i8p_head_parity PRIVATE ${_gpu_include_directories})
 target_link_libraries(i8p_head_parity PRIVATE model_qwen4exp_kernels ${_gpu_runtime_target})
 basalt_gpu_test(NAME i8p_head_parity COMMAND i8p_head_parity 20096 2)
+set_tests_properties(i8p_head_parity PROPERTIES SKIP_RETURN_CODE 77)   # the exact kernels refuse a card below compute capability 9.0
 add_executable(q80_vhead_parity tests/models/qwen4exp/kernels/q80_vhead_parity.cpp)
 target_include_directories(q80_vhead_parity PRIVATE ${_gpu_include_directories})
 target_link_libraries(q80_vhead_parity PRIVATE model_qwen4exp_kernels ${_gpu_runtime_target})

@@ -14,6 +14,7 @@
 namespace basalt::prefill::mxfp8 {
 namespace {
 
+
 constexpr int kTileTokens = 64;
 constexpr int kBlockTiles = 2;
 constexpr int kBT = kBlockTiles * kTileTokens;   // 128 tokens per CTA
@@ -407,9 +408,6 @@ __device__ __forceinline__ void load_stage(int stage, int kt, uint8_t* smem, con
 
 template <bool GATHER, bool SWIGLU, bool W4, bool CM = false, bool Sectors = false>
 __global__ __launch_bounds__(kThreads, W4 ? 2 : 1) void gemm_kernel(const GemmArgs a) {
-    __shared__ unsigned dbg_cnt;
-    if (threadIdx.x == 0) dbg_cnt = 0;
-    __syncthreads();
     static_assert(!CM || (W4 && !SWIGLU), "column-major weights: MXFP4, the plain product");
     constexpr int BT = W4 ? kBT4 : kBT;
     constexpr int Tile = W4 ? kTileTokensW4 : kTileTokens;
@@ -565,28 +563,20 @@ __global__ __launch_bounds__(kThreads, W4 ? 2 : 1) void gemm_kernel(const GemmAr
                     for (int cc = 0; cc < 2; ++cc) {
                         const int sr = b_tile_row<SWIGLU>(warp_n, r) + 2 * tig + cc;
                         if constexpr (W4) {
-                            // KNOWN BUG (the port's old-card form, never hardware-validated): these bytes are
-                            // read from the staged CODES zone, while the row's scale bytes are staged elsewhere
-                            // (see load_stage's W4 scale staging at bs + 8192 + ...) - the mismatch yields ±inf
-                            // for the tail experts. Needs re-pointing at the staged scales per the load layout.
-                            const uint8_t* p = bs + sr * kB4Row;
-                            sb_w[r][cc] = (unsigned) p[0] | (unsigned) p[kB4Block] << 8 | (unsigned) p[2 * kB4Block] << 16 |
-                                          (unsigned) p[3 * kB4Block] << 24;
+                            // the row's four group scales (block_mxfp4's leading e byte: every 17-byte block opens
+                            // with it) sit in the staged row at pad + 0/17/34/51 - the same aligned-down slot the
+                            // codes' mma reads through bp; the widest offset, 51 + pad, never passes the 80-byte slot
+                            const uint8_t* src = w_src + (size_t) b_row<SWIGLU>(rb, sr, a.half) * row_bytes +
+                                                 (size_t) kt * kB4Row;
+                            const int pad = (int) (reinterpret_cast<uintptr_t>(src) & 15u);
+                            const uint8_t* z = bs + sr * kB4RowStride + pad;
+                            sb_w[r][cc] = (unsigned) z[0] | (unsigned) z[kB4Block] << 8 | (unsigned) z[2 * kB4Block] << 16 |
+                                          (unsigned) z[3 * kB4Block] << 24;
                         } else {
                             const uint8_t* src = w_src + (size_t) b_row<SWIGLU>(rb, sr, a.half) * row_bytes + (size_t) kt * kBlockBytes;
                             const int pad = (int) (reinterpret_cast<uintptr_t>(src) & 15u);
                             sb_w[r][cc] = *reinterpret_cast<const uint32_t*>(bs + sr * kBRowStride + pad);
                         }
-#if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1000
-                        // TEMP debug: a scale byte of 254+ is a power of two past float's reach - the host's scales
-                        // for the failing rows are small, so this word was read from the wrong place
-                        if ((sb_w[r][cc] & 0xE0E0E0E0u) == 0xE0E0E0E0u && blockIdx.x == 0 && dbg_cnt < 8u) {
-                            dbg_cnt++;
-                            printf("DBGK sr=%d cc=%d rb=%d word=%08x stride=%d w4=%d half=%d paddr=%p bs=%p\n",
-                                   sr, cc, rb, sb_w[r][cc], kB4Row, (int) W4, (int) a.half,
-                                   (void*) (bs + sr * kB4Row), (void*) bs);
-                        }
-#endif
                     }
 #endif
 
@@ -634,10 +624,26 @@ __global__ __launch_bounds__(kThreads, W4 ? 2 : 1) void gemm_kernel(const GemmAr
                         }
 #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ < 1000
                         const float sb0 = ue8m0_f(sb_w[r][0] >> (8 * KS)), sb1 = ue8m0_f(sb_w[r][1] >> (8 * KS));
+                        if constexpr (W4) {
+                            if (a.w_cols == 512 && j == 1 && rb == 0 && r == 1 && warp == 0 && lane == 0 && kt == 0) {
+                                const uint8_t* srcd = w_src + (size_t) b_row<SWIGLU>(rb, 8, a.half) * row_bytes +
+                                                      (size_t) kt * kB4Row;
+                                const int padd = (int) (reinterpret_cast<uintptr_t>(srcd) & 15u);
+                                const uint8_t* zz = bs + 8 * kB4RowStride + padd;
+                                int fd = -1;
+                                for (int q = 0; q < 68; ++q)
+                                    if (zz[q] != srcd[q]) { fd = q; break; }
+                                printf("M4 fd=%d pad=%d sbw=%02x/%02x/%02x/%02x gmem=%02x/%02x/%02x/%02x slot0=%02x\n",
+                                       fd, padd, (unsigned) sb_w[1][0] & 255, (unsigned) (sb_w[1][0] >> 8) & 255,
+                                       (unsigned) (sb_w[1][0] >> 16) & 255, (unsigned) (sb_w[1][0] >> 24) & 255,
+                                       srcd[0], srcd[17], srcd[34], srcd[51], zz[0]);
+                            }
+                        }
 #pragma unroll
-                        for (int mt = 0; mt < LiveMT; ++mt)
+                        for (int mt = 0; mt < LiveMT; ++mt) {
                             mma_mxfp8_ada(acc[mt][r], af[mt], b0, b1, ue8m0_f(sa_w[mt][0] >> (8 * KS)),
                                           ue8m0_f(sa_w[mt][1] >> (8 * KS)), sb0, sb1);
+                        }
 #else
 #pragma unroll
                         for (int mt = 0; mt < LiveMT; ++mt)

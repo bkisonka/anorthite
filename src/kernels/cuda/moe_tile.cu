@@ -226,10 +226,10 @@ constexpr int kAdaDeepPairs = 128;
 template<int K> using AdaSmall = xt::Cfg<xt::kNvfp4, K, 8, 64, 3>;
 template<int K> using AdaDeep = xt::Cfg<xt::kNvfp4, K, 16, 64, 6>;
 
-template<class C>
+template<class C, int K>
 void gate_up_ada(const Experts& e, const TilePlan& p, const uint16_t* xh, uint16_t* h, cudaStream_t s) {
     const int tiles = xt::max_tiles(p.pairs, e.n_expert, C::TT);
-    launch_tile<xt::gate_up_kernel<xt::kNvfp4, kHidden, C, true>, xt::gate_up_kernel<xt::kNvfp4, kHidden, C, false>>(
+    launch_tile<xt::gate_up_kernel<xt::kNvfp4, K, C, true>, xt::gate_up_kernel<xt::kNvfp4, K, C, false>>(
         dim3((unsigned) (tiles * (2 * kFf / C::ROWS))), dim3(C::NT), (size_t) C::SMEM, s, plan_of(p), layout_of(e), xh, h);
 }
 
@@ -321,11 +321,11 @@ void gate_up_tile(const Experts& e, const TilePlan& p, const float* x, int rows,
         const int words = rows * kHidden / 2;
         launch_pdl(rows_kernel<false>, dim3((unsigned) ((words + 255) / 256)), dim3(256), 0, s, x, words, reinterpret_cast<uint32_t*>(xh));
         if (e.hidden == kOrnWidth) {
-            if (p.pairs < kAdaDeepPairs) gate_up_ada<AdaSmall<kOrnWidth>>(e, p, xh, h, s);
-            else gate_up_ada<AdaDeep<kOrnWidth>>(e, p, xh, h, s);
+            if (p.pairs < kAdaDeepPairs) gate_up_ada<AdaSmall<kOrnWidth>, kOrnWidth>(e, p, xh, h, s);
+            else gate_up_ada<AdaDeep<kOrnWidth>, kOrnWidth>(e, p, xh, h, s);
         } else {
-            if (p.pairs < kAdaDeepPairs) gate_up_ada<AdaSmall<kHidden>>(e, p, xh, h, s);
-            else gate_up_ada<AdaDeep<kHidden>>(e, p, xh, h, s);
+            if (p.pairs < kAdaDeepPairs) gate_up_ada<AdaSmall<kHidden>, kHidden>(e, p, xh, h, s);
+            else gate_up_ada<AdaDeep<kHidden>, kHidden>(e, p, xh, h, s);
         }
     } else if (e.hidden == kOrnWidth) gate_up_nvfp4<kOrnWidth>(e, p, x, rows, xh, h, s);
     else gate_up_nvfp4<kHidden>(e, p, x, rows, xh, h, s);

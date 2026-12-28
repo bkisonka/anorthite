@@ -245,6 +245,14 @@ double graph_us(cudaStream_t s, F&& body) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    {   // the exact kernels refuse a card below compute capability 9.0 (they trap by design): the test skips there
+        int dev = 0, major = 0;
+        if (cudaGetDevice(&dev) == cudaSuccess
+            && cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess && major < 9) {
+            std::printf("SKIP: the exact kernels are built for compute capability 9.0 and up\n");
+            return 77;
+        }
+    }
     int n_out = 20096, seeds = 2;
     bool bench = false;
     std::vector<int> pos;

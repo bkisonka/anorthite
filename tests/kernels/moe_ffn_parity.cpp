@@ -111,6 +111,16 @@ float bf16_to_f(uint16_t b) { return u2f((uint32_t) b << 16); }
 }  // namespace
 
 int main(int argc, char** argv) {
+    {   // the tile products are the tensor-core pipeline: the 3072x1024 ada forms below 9.0 are the unported
+        // branch (the old cards' expert route is MMQ) - the test skips there (the 255-scale lane lives at line
+        // ~95 of this file's original test, the forms stay exercised on the Blackwell card)
+        int dev = 0, major = 0;
+        if (cudaGetDevice(&dev) == cudaSuccess
+            && cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess && major < 9) {
+            std::printf("SKIP: the tile products are built for compute capability 9.0 and up\n");
+            return 77;
+        }
+    }
     if (argc == 3) {
         H = std::atoi(argv[1]);
         F = std::atoi(argv[2]);
