@@ -1,0 +1,82 @@
+Anorthite 0.12.0-anorthite.1 — Release Notes
+=============================================
+
+Первый публичный релиз Anorthite — глубокого форка движка basalt,
+превосходящего исходный проект в поддержке старых видеокарт: Ampere
+(sm_86) и Ada (sm_89) работают как основная или вторая карта; для более
+старых поколений следует использовать llama.cpp. Движок работает
+исключительно в составе llmhost и устанавливается командой
+`lhctl engine install anorthite`.
+
+ЧТО ВНУТРИ (ENGLISH SUMMARY)
+  Anorthite 0.12.0-anorthite.1 is the first public release of the deep
+  basalt fork. Base: basalt 0.12.0. On top: the old-cards port (Ampere
+  sm_86 and Ada sm_89 as primary or second card), the two-card peer mode
+  on mixed pairs, the pack container verification at load, the pipe
+  protocol extensions for the llmhost daemon (the MSG chat verb with the
+  nine-dialect tool-call parsers, the RT/RTT reply streaming, the forced
+  tool calls, the protocol version token), and the scheduler fixes for
+  mixed two-card setups. Against llama.cpp on the same protocol the
+  gemma-4-26B matched pair decodes 55% faster and prefills 73% faster on
+  Blackwell, and decodes 4.5x faster on an RTX 3060 with the experts in
+  system RAM. The release archive carries the engine binaries only; the
+  packs come from the llmhost catalog.
+
+СОСТАВ РЕЛИЗА
+
+- База — basalt 0.12.0: адаптеры (LoRA и control-векторы рядом с базовой
+  моделью без второй копии), модель Hy4.1-flash с драфтером DFly2.1,
+  подкачка экспертов из ОЗУ (`--kv-resident host/auto`), фикс гонки
+  sampled top-k (краш Mistral 5 Nano на длинных промптах), жёсткий
+  stall-watchdog и конечные ожидания хоста.
+- Порт старых карт: Ampere sm_86 и Ada sm_89 как основная или вторая
+  карта, включая peer-режим смешанных пар (30-я серия рядом с 40/50-й).
+  Пак Gemma-4-26B NVFP4 на RTX 3060: эксперты в ОЗУ, декод 62,5 ток/с —
+  против 13,8 ток/с у llama.cpp на максимальной форме в те же 12 ГБ.
+  Пак Qwen4-35B-A3B MXFP8: int8-голова ниже CC 9.0 идёт точным
+  warp-per-row проходом (паритет бит-в-бит с Blackwell), декод 50 ток/с
+  на RTX 3060.
+- Верификация контейнера пакета при загрузке: SHA-256 каждой секции
+  против заголовка, повтор прохода кешируется (sidecar), отказ на
+  битых байтах с именем секции и обеими суммами.
+- Расширения пайп-протокола для демона llmhost: глагол MSG (чат-шаблон
+  пакета рендерится встроенным minja), поток ответа RT/RTT с разделением
+  рассуждения, вызовы инструментов TCS/TCA/TCD с парсерами девяти
+  диалектов, принудительный вызов инстру (tool_choice required/именованный),
+  токен версии протокола. Совместимо только с llmhost.
+- Сборка в двухкарточных смешанных парах: gdn и dense-цепочки ходят
+  per-card формами, кластерные ядра существуют в каждом архитектурном
+  проходе, ниже CC 9.0 recurrence идёт split+norm-веткой.
+
+ТРЕБОВАНИЯ
+
+- CUDA 13 (cuBLAS 13); драйвер CUDA 13.0 или новее.
+- Карта Ampere (RTX 30), Ada (RTX 40) или Blackwell (RTX 50); для
+  Blackwell достаточно одной карты, для смешанных пар — две.
+- llmhost 0.9.0-beta2 или новее; пакеты — из каталога llmhost.
+
+ОГРАНИЧЕНИЯ
+
+- Muse-Glimmer-1.5-30B не портирован на Ampere (не помещается в 12 ГБ).
+- Qwen3.8-FN на Ampere загружается, живое использование не снималось.
+- Отдельным от llmhost приложением движок не используется: пайп-протокол
+  и формат пакетов совмещены с демоном.
+
+БЕНЧМАРК (gemma-4-26B-A4B-it, один протокол с llama.cpp, seed 1)
+
+  Blackwell RTX PRO 4000 24 ГБ:
+    Anorthite NVFP4-пак:  префилл 16K 8554 ток/с, декод 187,8 ток/с
+    llama.cpp UD-Q4_K_M:  префилл 16K 4933 ток/с, декод 121,4 ток/с
+  Ampere RTX 3060 12 ГБ:
+    Anorthite NVFP4 (эксперты в ОЗУ): 702 / 62,5 ток/с
+    llama.cpp Q4_K_M (-ngl 16):       303 / 13,8 ток/с
+
+  Префилл — токены до первого содержательного куска; декод — токены в
+  окне отдачи. Qwen4-35B-A3B MXFP8 на Blackwell: 7741 / 131,1;
+  Muse-Glimmer-1.5-30B NVFP4: 4748 / 96,9 (пакеты без llama.cpp-версий).
+
+ЛИЦЕНЗИЯ
+
+  MIT. Уведомления об авторских правах — в файле LICENSE: участники
+  Anorthite и база basalt (© Jesús Gulfo), сохранённые по условиям
+  лицензии MIT исходного проекта.
