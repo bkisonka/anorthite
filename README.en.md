@@ -63,6 +63,17 @@ Decode +55%, prefill +73% over llama.cpp.
 
 Decode ×4.5, prefill ×2.3 over llama.cpp.
 
+## Release verification
+
+The `SHA256SUMS` file on the releases page carries the checksums of every
+release asset and is signed with a minisign key; the public key is
+`llmhost.pub` in the root of this repository. Verification:
+
+```sh
+minisign -Vm SHA256SUMS -p llmhost.pub
+sha256sum -c SHA256SUMS
+```
+
 ## Building from source
 
 CUDA 13 (nvcc) and its cuBLAS are required. The build reproduces the
