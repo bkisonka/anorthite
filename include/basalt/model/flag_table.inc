@@ -1,6 +1,6 @@
 // Written by tools/flags/gen.py from data/flags.toml: edit the table and run it again.
-// table sha256 526e2da44b3a17881bfc339ac6a9d262280159902da4320e7b363cd99b337aad
-// models sha256 8da994fe0592292e7c7495e7cb43c620003b2486c91f23dd4f61484972a11b07
+// table sha256 398629e30d0ae88ecdf9886cc3d3bf9015b3964d3ffc5390dc32d8f5b1e01b18
+// models sha256 680d58b9b0b459a2cf644ea59344bab307f330b794ab476fd40f3e7bd2565343
 //
 // BASALT_FLAG(id, name, kind, common, eq, models, min_models, min, choices, error, area)
 //   models      a bit per model, in the order of BASALT_BUILTIN_MODELS (cmake/models.cmake)
@@ -49,7 +49,7 @@ BASALT_FLAG(diag_tier_frozen, "--diag-tier-frozen", Switch, true, false, 0x0, 0x
 BASALT_FLAG(diag_tier_ram, "--diag-tier-ram", Int, true, false, 0x0, 0x0, 0, "", "", "basalt")
 BASALT_FLAG(diag_tier_vram, "--diag-tier-vram", Int, true, false, 0x0, 0x0, 0, "", "", "basalt")
 BASALT_FLAG(diag_tree_verify, "--diag-tree-verify", Switch, false, false, 0xc, 0x0, 0, "", "", "basalt")
-BASALT_FLAG(digest_check, "--digest-check", String, false, false, 0x6ff, 0x0, 0, "", "", "basalt")
+BASALT_FLAG(digest_check, "--digest-check", String, true, false, 0x0, 0x0, 0, "", "", "basalt")
 BASALT_FLAG(dmtp_weights, "--dmtp-weights", Choice, false, false, 0x1, 0x0, 0, "bf16|nvfp4", "--dmtp-weights: bf16 or nvfp4", "basalt")
 BASALT_FLAG(draft_experts, "--draft-experts", Int, false, false, 0x42, 0x0, 0, "", "", "basalt")
 BASALT_FLAG(draft_log, "--draft-log", String, false, false, 0x7ff, 0x0, 0, "", "", "basalt")
