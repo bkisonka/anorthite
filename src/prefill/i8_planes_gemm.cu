@@ -2,9 +2,11 @@
 //
 // Dual-ring bulk TMA streams flat 12 KiB hi6 + 4 KiB low copies per 32-row superblock K-group alongside 2D TMA
 // activation tiles, decodes each superblock in place into 128-byte-swizzled int8 tiles, and feeds ping-pong ldmatrix +
-// m16n8k32 tensor cores.
+// m16n8k32 tensor cores. Built for compute capability 9.0 and up; below it the head's own kernels take the planes
+// (i8p_head.cu), the head's Store being the only planes product the engine runs there.
 #include "basalt/prefill/i8_gemm.hpp"
 #include "basalt/kernels/i8p.cuh"
+#include "basalt/kernels/tma_device.hpp"
 #include "basalt/log.hpp"
 
 #include <cuda.h>
@@ -314,6 +316,10 @@ void launch_cfg(const Segment& s, int64_t w_cols, const void* act, int64_t token
 void gemm_planes_dispatch(const Segment& s, int64_t w_cols, const void* act, int64_t tokens, Epilogue epi,
                           cudaStream_t stream, const float* act_scales, int group) {
     namespace i8p = basalt::kernels::i8p;
+    if (!basalt::kernels::tma_device()) {   // bulk copies only: the head's own kernels take the planes below it (i8p_head.cu)
+        basalt::log::error("basalt", "i8 gemm planes: the bit-plane GEMM needs compute capability 9.0 and up");
+        std::exit(1);
+    }
     if (w_cols != i8p::kIn || s.rows % (2 * i8p::kSuperRows) != 0) {
         basalt::log::error("basalt", "i8 gemm planes: unsupported shape [%lld x %lld]", (long long) s.rows, (long long) w_cols);
         std::exit(1);

@@ -5,11 +5,14 @@
 // decoded plane words in registers and activations in shared memory), skipping each superblock's trailing 16 KiB low
 // plane. Full-head exact passes stream one 512-value K-group per stage (12 KiB hi6 + 4 KiB low) through a 3-stage
 // bulk-copy ring with the same two independent consumer warps. Sparse listed rows and screening survivors use the
-// warp-per-row exact pass.
+// warp-per-row exact pass. Below compute capability 9.0 (no bulk copies) the TMA kernels are not launched: the
+// warp-per-row exact pass takes every row, the screen included — every row exact there, the thresholds without a
+// consumer.
 #include "basalt/models/qwen4exp/kernels/i8p_head.hpp"
 #include "basalt/models/qwen4exp/kernels/dense_tc.hpp"
 #include "basalt/kernels/i8p.cuh"
 #include "basalt/kernels/pdl.hpp"
+#include "basalt/kernels/tma_device.hpp"
 #include "basalt/prefill/i8_gemm.hpp"
 #include "smem_opt_in.cuh"
 #include "basalt/log.hpp"
@@ -458,7 +461,7 @@ __global__ void __launch_bounds__(kTcNT, 1) i8p_screen_kernel(const uint8_t* __r
     }
 #else
     (void) w; (void) sw; (void) x; (void) xs; (void) y; (void) n_out; (void) ld; (void) k; (void) vs;
-    __trap();
+    __trap();   // never launched below compute capability 9.0: the warp-per-row exact pass takes every row there
 #endif
 }
 
@@ -577,7 +580,7 @@ __global__ void __launch_bounds__(kTcNT, 1) i8p_exact_kernel(const uint8_t* __re
     }
 #else
     (void) w; (void) sw; (void) x; (void) xs; (void) y; (void) n_rows; (void) ld;
-    __trap();
+    __trap();   // never launched below compute capability 9.0: the warp-per-row exact pass takes every row there
 #endif
 }
 
@@ -591,19 +594,21 @@ void grids(int& screen, int& exact, int& rows) {
     if (!set[dev].load(std::memory_order_acquire)) {
         std::lock_guard<std::mutex> lk(opt_in_mutex());
         if (!set[dev].load(std::memory_order_relaxed)) {
-            opt_in_check(cudaFuncSetAttribute(i8p_screen_kernel<NC>, cudaFuncAttributeMaxDynamicSharedMemorySize,
-                                              kScreenSmem),
-                         "i8p screen");
-            opt_in_check(cudaFuncSetAttribute(i8p_screen_kernel<kCols>, cudaFuncAttributeMaxDynamicSharedMemorySize,
-                                              kScreenSmem),
-                         "i8p screen");
-            opt_in_check(cudaFuncSetAttribute(i8p_exact_kernel<NC>, cudaFuncAttributeMaxDynamicSharedMemorySize,
-                                              kExactSmem),
-                         "i8p exact");
             int sms = 0, a = 0, e = 0, b = 0;
             cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, dev);
-            cudaOccupancyMaxActiveBlocksPerMultiprocessor(&a, i8p_screen_kernel<kCols>, kTcNT, kScreenSmem);
-            cudaOccupancyMaxActiveBlocksPerMultiprocessor(&e, i8p_exact_kernel<NC>, kTcNT, kExactSmem);
+            if (tma_device()) {   // the TMA kernels' opt-in and grids: nothing launches them below compute capability 9.0
+                opt_in_check(cudaFuncSetAttribute(i8p_screen_kernel<NC>, cudaFuncAttributeMaxDynamicSharedMemorySize,
+                                                  kScreenSmem),
+                             "i8p screen");
+                opt_in_check(cudaFuncSetAttribute(i8p_screen_kernel<kCols>, cudaFuncAttributeMaxDynamicSharedMemorySize,
+                                                  kScreenSmem),
+                             "i8p screen");
+                opt_in_check(cudaFuncSetAttribute(i8p_exact_kernel<NC>, cudaFuncAttributeMaxDynamicSharedMemorySize,
+                                                  kExactSmem),
+                             "i8p exact");
+                cudaOccupancyMaxActiveBlocksPerMultiprocessor(&a, i8p_screen_kernel<kCols>, kTcNT, kScreenSmem);
+                cudaOccupancyMaxActiveBlocksPerMultiprocessor(&e, i8p_exact_kernel<NC>, kTcNT, kExactSmem);
+            }
             cudaOccupancyMaxActiveBlocksPerMultiprocessor(&b, i8p_rows_kernel<NC>, NT, 0);
             g[dev][0] = (sms > 0 ? sms : 1) * (a > 0 ? a : 1);
             g[dev][1] = (sms > 0 ? sms : 1) * (e > 0 ? e : 1);
@@ -642,11 +647,24 @@ void launch(const uint8_t* w, const float* sw, Act x, float* y, int n_rows, int 
             VScratch* vs, cudaStream_t s) {
     int screen = 0, exact = 0, grid = 0;
     grids<NC>(screen, exact, grid);
+    const bool tma = tma_device();   // below compute capability 9.0 the TMA kernels trap: the warp-per-row pass runs
     if (ids == nullptr && k == nullptr) {
+        if (!tma) {   // the exact pass: every row through the warp-per-row kernel
+            launch_pdl(i8p_rows_kernel<NC>, dim3((unsigned) grid), dim3(NT), 0, s, w, sw, x.codes, x.scales, y, n_rows,
+                       ld, (const int32_t*) nullptr, 0, (const int*) nullptr, (const VScratch*) nullptr);
+            return;
+        }
         const int n_sb = n_rows / i8p::kSuperRows;
         const int eg = std::min(exact, std::max(n_sb, 1));
         launch_pdl(i8p_exact_kernel<NC>, dim3((unsigned) eg), dim3(kTcNT), kExactSmem, s, w, sw, x.codes, x.scales, y,
                    n_rows, ld);
+        return;
+    }
+    if (k != nullptr && !tma) {
+        // the screen has no form here: its exact pass takes every row, and with every row exact the survivors pass
+        // has nothing to rescore
+        launch_pdl(i8p_rows_kernel<NC>, dim3((unsigned) grid), dim3(NT), 0, s, w, sw, x.codes, x.scales, y, n_rows, ld,
+                   (const int32_t*) nullptr, 0, (const int*) nullptr, (const VScratch*) nullptr);
         return;
     }
     if (k != nullptr)
@@ -670,6 +688,18 @@ void launch_cols(const uint8_t* w, const float* sw, Act x, float* y, int n_rows,
         case 6: launch<6>(w, sw, x, y, n_rows, ld, ids, k, vs, s); break;
         case 7: launch<7>(w, sw, x, y, n_rows, ld, ids, k, vs, s); break;
         default: launch<8>(w, sw, x, y, n_rows, ld, ids, k, vs, s); break;
+    }
+}
+
+// Below compute capability 9.0 the bit-plane GEMM has no form (i8_planes_gemm.cu): the exact pass takes the window's
+// columns in groups of kCols. A column's sums do not depend on the other columns of the launch, so the logits are the
+// same bits.
+void launch_wide_flat(const uint8_t* w, const float* sw, const Act& x, float* y, int n_rows, int ld, int ncols,
+                      cudaStream_t s) {
+    for (int t0 = 0; t0 < ncols; t0 += kCols) {
+        const int nc = std::min(kCols, ncols - t0);
+        launch_cols(w, sw, Act{x.codes + (size_t) t0 * i8p::kIn, x.scales + t0}, y + (size_t) t0 * ld, n_rows, ld,
+                    nullptr, nc, nullptr, nullptr, s);
     }
 }
 
@@ -762,6 +792,9 @@ void i8p_head(const void* planes, int n_in, int n_out, const void* x_key, int nc
     if (ncols <= kCols)
         launch_cols((const uint8_t*) planes, row_scales(planes, n_out), x, y, n_out, n_out, nullptr, ncols, nullptr, nullptr,
                     (cudaStream_t) stream);
+    else if (!tma_device())   // below compute capability 9.0: the exact pass, the window's columns in groups of kCols
+        launch_wide_flat((const uint8_t*) planes, row_scales(planes, n_out), x, y, n_out, n_out, ncols,
+                         (cudaStream_t) stream);
     else {   // a wider window on the int8 tensor cores: prefill/i8_gemm's product, its stages decoded from the planes
         const basalt::prefill::i8::Segment seg{planes, n_out, y, n_out, nullptr, true};
         basalt::prefill::i8::gemm_segmented(&seg, 1, n_in, w8a8_act(x_key, n_in, ncols), ncols,
@@ -780,6 +813,8 @@ void i8p_head_slice(const void* planes, int n_in, int n_out, int n_rows, const v
     if (ncols <= kCols)
         launch_cols((const uint8_t*) planes, sw, x, y, n_rows, ld_y, nullptr, ncols, nullptr, nullptr,
                     (cudaStream_t) stream);
+    else if (!tma_device())   // below compute capability 9.0: the exact pass, the window's columns in groups of kCols
+        launch_wide_flat((const uint8_t*) planes, sw, x, y, n_rows, ld_y, ncols, (cudaStream_t) stream);
     else {
         const basalt::prefill::i8::Segment seg{planes, n_rows, y, ld_y, sw, true};
         basalt::prefill::i8::gemm_segmented(&seg, 1, n_in, w8a8_act(x_key, n_in, ncols), ncols,

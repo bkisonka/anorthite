@@ -4,10 +4,14 @@
 //   i8p_vhead with k 1..64: the K largest entries of every column, their order and their bits are the exact head's, every
 //   other entry is the exact logit or below the K-th largest; k 0: every logit bit for bit; twice in a row (the scratch).
 //
+//   Below compute capability 9.0 the TMA kernels are not launched (i8p_head.cu): i8p_head and i8p_vhead run the
+//   warp-per-row exact pass over every row — every logit bit for bit, the same checks against the int8 rows' product.
+//
 //   build/i8p_head_parity [n_out] [seeds] [--bench]
 // --bench: us per call at the real head's 248320 rows (median of 21 graph replays), the int8 rows' product beside.
 #include "basalt/models/qwen4exp/kernels/dense_tc.hpp"
 #include "basalt/models/qwen4exp/kernels/i8p_head.hpp"
+#include "basalt/kernels/tma_device.hpp"
 #include "basalt/prefill/i8_gemm.hpp"
 
 #include <cuda_runtime.h>
@@ -180,7 +184,8 @@ void check_head(const Head& h, const float* x, const void* key, float* y, float*
         exact_d += d;
         if (d != 0) fail("i8p_head wide vs int8 rows", T, -1, (long) d);
     }
-    for (int T : {12, 64, 144}) {
+    if (basalt::kernels::tma_device())   // the planes' Add/StoreBF16 products are the bit-plane GEMM's (compute
+        for (int T : {12, 64, 144}) {    // capability 9.0 and up); below it the head is the exact pass, Store only
         w8a8_quantize(x, key, K, T, s);
         const void* act = w8a8_act(key, K, T);
         // Epilogue::Add parity (bit-exact vs int8 rows)
@@ -208,9 +213,10 @@ void check_head(const Head& h, const float* x, const void* key, float* y, float*
         exact_d += db;
         if (db != 0) fail("i8_planes StoreBF16 vs int8 rows", T, -1, (long) db);
     }
-    std::printf("n_out %d: i8p_head T 1..%d,65,144 (+Add/StoreBF16) values that differ from the int8 rows: %zu; i8p_head_rows (%zu rows, T 1..%d): "
+    std::printf("n_out %d: i8p_head T 1..%d,65,144%s values that differ from the int8 rows: %zu; i8p_head_rows (%zu rows, T 1..%d): "
                 "%zu; i8p_vhead: exact entries a column %.1f (mean over k 1..64)\n",
-                n, TW, exact_d, ids.size(), TM, rows_d, columns ? (double) listed / (double) columns : 0.0);
+                n, TW, basalt::kernels::tma_device() ? " (+Add/StoreBF16)" : "", exact_d, ids.size(), TM, rows_d,
+                columns ? (double) listed / (double) columns : 0.0);
     CK(cudaFree(idd));
 }
 
@@ -245,14 +251,6 @@ double graph_us(cudaStream_t s, F&& body) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    {   // the exact kernels refuse a card below compute capability 9.0 (they trap by design): the test skips there
-        int dev = 0, major = 0;
-        if (cudaGetDevice(&dev) == cudaSuccess
-            && cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess && major < 9) {
-            std::printf("SKIP: the exact kernels are built for compute capability 9.0 and up\n");
-            return 77;
-        }
-    }
     int n_out = 20096, seeds = 2;
     bool bench = false;
     std::vector<int> pos;

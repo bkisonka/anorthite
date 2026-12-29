@@ -11,6 +11,10 @@
 // bound of the K-th largest lower edge is the column's threshold; the rows whose upper edge reaches it are scored
 // exactly.  Every row of the exact top K is among them, so the K largest entries of the column, their order and their
 // values are the exact head's; every other entry holds its upper edge, below the threshold and so below all K of them.
+//
+// The screening and the full-head exact passes stream the planes through bulk copies (compute capability 9.0 and up).
+// Below it the warp-per-row exact pass takes every row instead: the screen's exact pass over every row, so every entry
+// holds the exact logit and `k` with `scratch` are not read.
 #pragma once
 
 #include <cstddef>

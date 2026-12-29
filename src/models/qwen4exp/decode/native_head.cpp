@@ -150,15 +150,6 @@ bool NativeHead::load_i8(const ModelFile& mf, int64_t n_in, int64_t n_out, LoadP
         err = "native head: meta.head_i8 does not describe an int8 head of the canonical dimensions";
         return false;
     }
-    {   // the exact passes trap on a card below compute capability 9.0: refuse here, with the pack's name in the
-        // loader's report, instead of dying on the first decoded token (found on the acceptance run, the 3060)
-        int dev = 0, major = 0;
-        if (cudaGetDevice(&dev) == cudaSuccess
-            && cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess && major < 9) {
-            err = "native head: the pack's int8 head needs compute capability 9.0 and up";
-            return false;
-        }
-    }
     n_in_ = (int) n_in;
     n_out_ = (int) n_out;
     bytes_ = basalt::kernels::w8a8_plane_bytes(n_out_, n_in_);
