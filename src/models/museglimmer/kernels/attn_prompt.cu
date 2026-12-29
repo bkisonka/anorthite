@@ -21,6 +21,8 @@
 #include <cuda_fp8.h>
 #include <cuda_runtime.h>
 
+#include <stdexcept>
+
 #include <algorithm>
 #include <cstring>
 

@@ -214,7 +214,6 @@ void launch_encoded_segments(const Read& r, Scratch s, cudaStream_t stream, bool
             kernel<<<grid, D::kThreads, bytes, stream>>>(s.codes, m, r.down.codes, s.partials);
             return;
         }
-    const auto launch_down = [&]<bool CompactX>() {
         constexpr int ActRows = CompactX ? 8 : D::kBlockTokens;
         const Fp8TmaDescriptors maps{fp8_tma_map(s.codes, m, G::kTotal, ActRows, D::kBlockK),
                                      fp8_tma_map(r.down.codes, G::kRank, G::kTotal, D::kBlockRows, D::kBlockK)};

@@ -229,14 +229,14 @@ template<int K> using AdaDeep = xt::Cfg<xt::kNvfp4, K, 16, 64, 6>;
 template<class C, int K>
 void gate_up_ada(const Experts& e, const TilePlan& p, const uint16_t* xh, uint16_t* h, cudaStream_t s) {
     const int tiles = xt::max_tiles(p.pairs, e.n_expert, C::TT);
-    launch_tile<xt::gate_up_kernel<xt::kNvfp4, K, C, true>, xt::gate_up_kernel<xt::kNvfp4, K, C, false>>(
+    launch_tile<xt::gate_up_kernel<xt::kNvfp4, K, C>>(
         dim3((unsigned) (tiles * (2 * kFf / C::ROWS))), dim3(C::NT), (size_t) C::SMEM, s, plan_of(p), layout_of(e), xh, h);
 }
 
 template<class C, int K>
 void down_ada(const Experts& e, const TilePlan& p, const uint16_t* h, float* y, cudaStream_t s) {
     const int tiles = xt::max_tiles(p.pairs, e.n_expert, C::TT);
-    launch_tile<xt::down_kernel<xt::kNvfp4, K, C, NoFinish, true>, xt::down_kernel<xt::kNvfp4, K, C, NoFinish, false>>(
+    launch_tile<xt::down_kernel<xt::kNvfp4, K, C, NoFinish>>(
         dim3((unsigned) (tiles * (kHidden / C::ROWS))), dim3(C::NT), (size_t) C::SMEM, s, plan_of(p), layout_of(e), h, y,
         NoFinish{}, false);
 }
@@ -319,7 +319,7 @@ void gate_up_tile(const Experts& e, const TilePlan& p, const float* x, int rows,
     }
     if (!tma_device()) {   // below compute capability 9.0: the ada forms of the tile
         const int words = rows * kHidden / 2;
-        launch_pdl(rows_kernel<false>, dim3((unsigned) ((words + 255) / 256)), dim3(256), 0, s, x, words, reinterpret_cast<uint32_t*>(xh));
+        launch_pdl(rows_kernel, dim3((unsigned) ((words + 255) / 256)), dim3(256), 0, s, x, words, reinterpret_cast<uint32_t*>(xh), false);
         if (e.hidden == kOrnWidth) {
             if (p.pairs < kAdaDeepPairs) gate_up_ada<AdaSmall<kOrnWidth>, kOrnWidth>(e, p, xh, h, s);
             else gate_up_ada<AdaDeep<kOrnWidth>, kOrnWidth>(e, p, xh, h, s);

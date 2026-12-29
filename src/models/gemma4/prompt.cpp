@@ -31,7 +31,7 @@ namespace mx8 = basalt::prefill::mxfp8;
 namespace fp4d = basalt::prefill::fp4_dense;
 namespace mmq = basalt::prefill::mmq;
 
-constexpr int kTypeMxfp8 = 46, kTypeNvfp4 = 40;   // GGML_TYPE_MXFP8, GGML_TYPE_NVFP4
+constexpr int kTypeNvfp4 = 40;   // GGML_TYPE_NVFP4 (kTypeMxfp8 comes from pack.hpp)
 
 // One allocation carved into the chunk\x27s buffers; with no base it only counts, so the sizing and the allocation agree.
 struct PromptPath::Carve {

@@ -40,6 +40,8 @@
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
+#include <stdexcept>
+
 #include <atomic>
 #include <cstddef>
 #include <cstdint>

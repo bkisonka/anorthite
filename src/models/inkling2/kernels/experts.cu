@@ -10,6 +10,8 @@
 
 #include <cuda_runtime.h>
 
+#include <stdexcept>
+
 
 namespace basalt::models::inkling2 {
 namespace {

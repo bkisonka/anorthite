@@ -5,6 +5,7 @@
 
 #include "basalt/core/model_format.hpp"
 #include "basalt/core/model_file.hpp"
+#include "basalt/platform/file.hpp"
 #include "models/deepseek41/engram_rows.hpp"
 
 #include <cstdint>

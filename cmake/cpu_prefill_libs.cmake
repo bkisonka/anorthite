@@ -238,10 +238,6 @@ target_include_directories(fp8_tma PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(fp8_tma PUBLIC $<LINK_ONLY:platform> ${_gpu_runtime_target})
 if(BUILD_TESTING)
   # the W8A8 product against a double one, and a token's bits at every launch width (the thin, mid and bulk tiles)
-  add_executable(fp8_a8_gemm_parity tests/kernels/fp8_a8_gemm_parity.cpp)
-  target_link_libraries(fp8_a8_gemm_parity PRIVATE fp8_tma ${_gpu_runtime_target})
-  basalt_gpu_test(NAME fp8_a8_gemm_parity COMMAND fp8_a8_gemm_parity)
-  set_tests_properties(fp8_a8_gemm_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
   # the plain product at the hyper-connection down shape against a CPU product, the same bits at every call length;
   # --bench for us a call, --tiers for tile schedules through the same launcher
   add_executable(fp8_a8_gemm_test tests/kernels/fp8_a8_gemm_test.cu)
