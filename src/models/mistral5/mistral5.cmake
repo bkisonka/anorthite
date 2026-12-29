@@ -157,8 +157,10 @@ if(BUILD_TESTING)
   set_tests_properties(mistral5_tp2_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 900)
 endif()
 
+if(BUILD_TESTING)
 # The kernels the parity test drives are built for the Blackwell card alone (ARCH_A): on an older card the test skips.
 set_tests_properties(mistral5_kernels_parity PROPERTIES SKIP_RETURN_CODE 77)
+endif()
 
 # The reply flavor's registration (reply_dispatch.hpp's registry): the names live in the model's own serve dir.
 target_sources(model_mistral5 PRIVATE src/models/mistral5/serve/reply_flavor.cpp)

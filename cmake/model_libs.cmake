@@ -807,6 +807,7 @@ endif()
 include(src/models/deepseek41/vision/vision.cmake)
 endif()
 
+if(BUILD_TESTING)
 # The kernels the inkling2/gemma4/hy4flash parity tests drive are built for the Blackwell card alone (ARCH_A): on an
 # older card the tests skip (the probe in each main returns the skip code).
 set_tests_properties(inkling2_kernels_parity inkling2_experts_parity inkling2_kv_int8_parity inkling2_kv_nvfp4_parity
@@ -814,16 +815,21 @@ set_tests_properties(inkling2_kernels_parity inkling2_experts_parity inkling2_kv
     gemma4_kernels_parity gemma4_experts_test
     hy4flash_dfly_parity hy4flash_kernels_parity
     PROPERTIES SKIP_RETURN_CODE 77)
+endif()
 
+if(BUILD_TESTING)
 # The kda/mla family's kernels are sm_120/sm_89's alone: on an older card the tests skip (the probe in each main
 # returns the skip code).
 set_tests_properties(kda_parity kda_front_parity kda_norm_parity kpool_parity
     idx_score_parity idx_select_parity mla_sparse_parity cell_expand_parity
     head_transpose_parity expert_sum_parity
     PROPERTIES SKIP_RETURN_CODE 77)
+endif()
 
+if(BUILD_TESTING)
 # The adapter parity test drives the ARCH_A deepseek41_attn kernels: on an older card it skips.
 set_tests_properties(ds41_adapter_parity PROPERTIES SKIP_RETURN_CODE 77)
+endif()
 
 # The reply flavors' registrations (reply_dispatch.hpp's registry): each model's serve unit registers
 # its flavor from its own directory - the names live there, the shared dispatch answers by the meta.
