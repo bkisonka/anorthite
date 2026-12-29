@@ -102,11 +102,9 @@ void dec_gdn_rec_split(const DecRecArgs& a, int n_tok, void* stream) {
     const dim3 grid((unsigned) (mapped_heads(a) * 4)), block(S);
     const cudaStream_t s = (cudaStream_t) stream;
     if (n_tok > kSegMaxT) {
-        // the dense window past kSegMaxT rows: the split form of rec_tree32_kernel, its shared memory opted in
-        if (a.n_embd == 2048) launch_split_tree32<8>(a, n_tok, grid, block, s);
-        else if (a.n_embd == 2560) launch_split_tree32<10>(a, n_tok, grid, block, s);
-        else if (a.n_embd == 3072) launch_split_tree32<12>(a, n_tok, grid, block, s);   // by_nj's width; the bare else took 5120's 20 and read past the 3072 row
-        else launch_split_tree32<20>(a, n_tok, grid, block, s);
+        // the dense window past kSegMaxT rows: the split form of rec_tree32_kernel, its shared memory opted in.
+        // by_nj's table is the width's own NJ (a bare else once took 5120's 20 and read past the 3072 rows)
+        by_nj(a.n_embd, [&](auto nj) { launch_split_tree32<decltype(nj)::value>(a, n_tok, grid, block, s); });
     } else {
         by_width<SplitK>(a.n_embd, n_tok, [&](auto k) { launch_pdl(k, grid, block, 0, s, a, n_tok); });
     }

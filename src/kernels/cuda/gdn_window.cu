@@ -63,6 +63,19 @@ void dec_gdn_rec(const DecRecArgs& a, int n_tok, void* stream) {
         basalt::log::error("basalt", "dec_gdn_rec: invalid arguments");
         std::exit(1);
     }
+    if (dec_gdnf_mode() == 0) {
+        // no thread-block clusters: the split kernel and the norm, the same bits; the raw output goes to a.o, or else
+        // to a.y (each value read and then written by one thread)
+        DecRecArgs b = a;
+        if (b.o == nullptr) b.o = b.y;
+        if (b.o == nullptr) {
+            basalt::log::error("basalt", "dec_gdn_rec: below compute capability 9.0 the window needs a.o or a.y");
+            std::exit(1);
+        }
+        dec_gdn_rec_split(b, n_tok, stream);
+        dec_gdn_rec_norm(b, n_tok, stream);
+        return;
+    }
     const dim3 grid((unsigned) (mapped_heads(a) * 4)), block(S);
     const cudaStream_t s = (cudaStream_t) stream;
     if (n_tok > kSegMaxT) {
