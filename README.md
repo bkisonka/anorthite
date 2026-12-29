@@ -1,5 +1,9 @@
 Read this in: English · [Русский](README.ru.md)
 
+<div align="center">
+  <img src="assets/logo.png" alt="Anorthite" width="420">
+</div>
+
 Anorthite is a deep fork of the [basalt](https://github.com/jesdga95/basalt)
 engine that surpasses the original project in older-GPU support: Ampere
 (sm_86) and newer, including Ada (sm_89), work as the primary or the second

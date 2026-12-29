@@ -1,5 +1,9 @@
 Read this in: [English](README.md) · Русский
 
+<div align="center">
+  <img src="assets/logo.png" alt="Anorthite" width="420">
+</div>
+
 Anorthite — глубокий форк движка [basalt](https://github.com/jesdga95/basalt),
 превосходящий исходный проект в поддержке старых видеокарт: Ampere (sm_86) и
 новее, включая Ada (sm_89), работают как основная или вторая карта; для более
