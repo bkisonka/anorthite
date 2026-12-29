@@ -1,83 +1,81 @@
-<div align="center">
-  <img src="assets/logo.png" alt="Anorthite" width="420">
-</div>
+Read this in: English · [Русский](README.ru.md)
 
-Anorthite — глубокий форк движка [basalt](https://github.com/jesdga95/basalt),
-превосходящий исходный проект в поддержке старых видеокарт: Ampere (sm_86) и
-новее, включая Ada (sm_89), работают как основная или вторая карта; для более
-старых поколений следует использовать [llama.cpp](https://github.com/ggml-org/llama.cpp).
-База — релиз basalt 0.12.0; поверх неё линия порта старых карт и правок
-планировщика (59 коммитов). Лицензия — MIT.
+Anorthite is a deep fork of the [basalt](https://github.com/jesdga95/basalt)
+engine that surpasses the original project in older-GPU support: Ampere
+(sm_86) and newer, including Ada (sm_89), work as the primary or the second
+card; for older generations use [llama.cpp](https://github.com/ggml-org/llama.cpp).
+The base is the basalt 0.12.0 release; on top of it rides the old-cards port
+line and scheduler fixes (59 commits). Licensed under MIT.
 
-Движок работает исключительно в составе [llmhost](https://github.com/bkisonka/llmhost):
-пайп-протокол управления и формат пакетов совмещены с ним. Отдельным
-приложением Anorthite не используется. Установка — командой
-`lhctl engine install anorthite`; готовый архив — на странице
-[релизов](https://github.com/bkisonka/anorthite/releases).
+The engine works exclusively inside [llmhost](https://github.com/bkisonka/llmhost):
+its control pipe protocol and the pack format are matched to it. Anorthite is
+not usable as a standalone application. Installation is one command,
+`lhctl engine install anorthite`; the ready-made archive lives on the
+[releases](https://github.com/bkisonka/anorthite/releases) page.
 
-## Поддержка карт и пакетов
+## Card and pack support
 
-Движок обслуживает пакеты формата `.basalt` — один файл несёт веса,
-черновик спекуляции и модуль изображения. Официальный каталог пакетов —
-в составе llmhost; перед скачиванием демон читает заголовок пакета с
-Hugging Face и показывает, поместится ли пакет на ваши карты.
+The engine serves `.basalt` packs — one file carries the weights together
+with the speculation draft and the image module. The official pack catalog
+ships with llmhost; before anything is downloaded the daemon reads the pack
+header from Hugging Face and shows whether a pack fits your cards.
 
-| карта | вычислительная способность | состояние |
+| card | compute capability | state |
 |---|---|---|
-| RTX PRO 4000 (Blackwell) | sm_120 | основная платформа разработки |
-| RTX 40 серия (Ada) | sm_89 | поддерживается портом |
-| RTX 30 серия (Ampere) | sm_86 | поддерживается портом |
+| RTX PRO 4000 (Blackwell) | sm_120 | primary development platform |
+| RTX 40 series (Ada) | sm_89 | supported by the port |
+| RTX 30 series (Ampere) | sm_86 | supported by the port |
 
-Состояние пакетов на Ampere (RTX 3060 12 ГБ):
+Pack state on Ampere (RTX 3060 12 GB):
 
-| пакет | состояние |
+| pack | state |
 |---|---|
-| Gemma-4-26B-A4B NVFP4 | работает; эксперты размещаются в ОЗУ (12,3 ГиБ) |
-| Qwen4-35B-A3B MXFP8 | работает; точный проход int8-головы — warp-per-row-форма ниже CC 9.0 |
-| Qwen3.8-FN NVFP4 | загружается (тот же порт int8-головы); живое использование не снималось |
-| Muse-Glimmer-1.5-30B NVFP4 | не портирован (не помещается в 12 ГБ) |
+| Gemma-4-26B-A4B NVFP4 | works; experts live in system RAM (12.3 GiB) |
+| Qwen4-35B-A3B MXFP8 | works; below CC 9.0 the int8 head's exact pass takes the warp-per-row form |
+| Qwen3.8-FN NVFP4 | loads (the same int8-head port); live usage not measured |
+| Muse-Glimmer-1.5-30B NVFP4 | not ported (does not fit in 12 GB) |
 
-На Blackwell работают все пакеты каталога.
+On Blackwell every catalog pack works.
 
-## Скорость
+## Speed
 
-Один протокол с llama.cpp (фикстуры community, seed 1; префилл — токены до
-первого содержательного куска, декод — токены в окне отдачи). Полная
-методика и оговорки — в разделе «Benchmark» ниже.
+One protocol with llama.cpp (community fixtures, seed 1; prefill — tokens
+until the first meaningful chunk, decode — tokens in the delivery window).
+Full methodology and caveats in the benchmark section below.
 
-**Matched pair gemma-4-26B-A4B-it на Blackwell (RTX PRO 4000 24 ГБ):**
+**Matched pair gemma-4-26B-A4B-it on Blackwell (RTX PRO 4000 24 GB):**
 
-| движок | формат | префилл 16K, ток/с | декод 256, ток/с |
+| engine | format | prefill 16K t/s | decode 256 t/s |
 |---|---|---:|---:|
-| Anorthite | NVFP4-пак (спекуляция DFlash2) | **8554** | **187,8** |
-| llama.cpp | UD-Q4_K_M (+MTP) | 4933 | 121,4 |
+| Anorthite | NVFP4 pack (DFlash2 speculation) | **8554** | **187.8** |
+| llama.cpp | UD-Q4_K_M (+MTP) | 4933 | 121.4 |
 
-Декод +55 %, префилл +73 % к llama.cpp.
+Decode +55%, prefill +73% over llama.cpp.
 
-**Matched pair на Ampere (RTX 3060 12 ГБ):**
+**Matched pair on Ampere (RTX 3060 12 GB):**
 
-| движок | размещение | префилл 16K, ток/с | декод 256, ток/с |
+| engine | placement | prefill 16K t/s | decode 256 t/s |
 |---|---|---:|---:|
-| Anorthite | NVFP4-пак, эксперты в ОЗУ | **702** | **62,5** |
-| llama.cpp | Q4_K_M, 16 из 46 слоёв на GPU | 303 | 13,8 |
+| Anorthite | NVFP4 pack, experts in RAM | **702** | **62.5** |
+| llama.cpp | Q4_K_M, 16 of 46 layers on GPU | 303 | 13.8 |
 
-Декод ×4,5, префилл ×2,3 к llama.cpp.
+Decode ×4.5, prefill ×2.3 over llama.cpp.
 
-## Проверка релиза
+## Release verification
 
-Файл `SHA256SUMS` на странице релиза несёт контрольные суммы всех ассетов
-и подписан ключом minisign; открытый ключ — `llmhost.pub` в корне этого
-репозитория. Проверка:
+The `SHA256SUMS` file on the releases page carries the checksums of every
+release asset and is signed with a minisign key; the public key is
+`llmhost.pub` in the root of this repository. Verification:
 
 ```sh
 minisign -Vm SHA256SUMS -p llmhost.pub
 sha256sum -c SHA256SUMS
 ```
 
-## Сборка из исходников
+## Building from source
 
-Нужен CUDA 13 (nvcc) и cuBLAS из него же. Сборка воспроизводит состав
-релизного архива:
+CUDA 13 (nvcc) and its cuBLAS are required. The build reproduces the
+release archive content:
 
 ```sh
 cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
@@ -86,16 +84,17 @@ cmake -S . -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
 cmake --build build -j4 --target basalt basalt-bench basalt-device basalt-vision
 ```
 
-Бинарники помещаются в `build/bin/`. Для совместной работы двух карт
-флаги `PEER_ADA` и `PEER_AMPERE` добавляют образы Ada и Ampere в
-мультиархитектурную сборку. Конфигурация движка — `docs/configuration/`;
-установленный в llmhost движок настраивается из карточек моделей.
+The binaries land in `build/bin/`. For a two-card setup the `PEER_ADA` and
+`PEER_AMPERE` flags add the Ada and Ampere images to the multi-arch build.
+The engine configuration is described in `docs/configuration/`; an engine
+installed into llmhost is configured from the model cards.
 
-## Происхождение и лицензия
+## Provenance and license
 
-База — тег v0.12.0 проекта basalt (MIT, © Jesús Gulfo). Порт старых карт
-вырос из общедоступного форка amurgola/basalt (MIT, снапшот v0.10.0-luma.1)
-и переработан в этой линии. Вся дальнейшая разработка — участники Anorthite.
-Файл LICENSE несёт оба уведомления об авторских правах, требуемые лицензией
-MIT. Публикуемая история — история апстрима и линия разработки; служебные
-материалы разработки (планы, протоколы прогонов) в неё не входят.
+The base is the basalt project's v0.12.0 tag (MIT, © Jesús Gulfo). The
+old-cards port grew out of the public amurgola/basalt fork (MIT, snapshot
+v0.10.0-luma.1) and was reworked in this line. All further development is
+by the Anorthite contributors. The LICENSE file carries both copyright
+notices as the MIT license requires. The published history is the upstream
+history and the development line; internal development materials (plans,
+run protocols) are not part of it.
