@@ -179,6 +179,15 @@ using DmRecClusterPtr = void*;
 using DmRecClusterPtr = cg::cluster_group*;
 #endif
 
+// A multi-arch fatbin registers the same kernels in every arch pass (the host stubs' registration breaks with "invalid
+// device function" when a pass lacks a body), so the cluster kernels exist in each of them; below 9.0 they carry no
+// cluster attribute and trap if they are ever launched - the runtime predicates (dec_gdnf_mode) never do.
+#if DM_REC_NO_CLUSTERS
+#define REC_CLUSTER_DIMS
+#else
+#define REC_CLUSTER_DIMS __cluster_dims__(4, 1, 1)
+#endif
+
 // One block of a head's cluster.  `head` = the launch's value head (head_map), `rank` = its column group.  SPLIT: no cluster and no z; the
 // head's raw output goes to a.o for dec_gdn_rec_norm.
 template<int MAXT, int NJ, bool SPLIT, bool SUB = false, bool PAIR = false, bool TREE = false, class Smem = RecSmem<NJ, rec_rows(MAXT), SPLIT>>
@@ -476,31 +485,41 @@ __device__ __forceinline__ void rec_block(const DecRecArgs& a, int T, int head, 
     }
 }
 
-#if !DM_REC_NO_CLUSTERS
 // Two independent 128-thread heads share the same four-block cluster. Both halves
 // run the same token count and take the same barriers. Read gate weights directly
 // to leave the two heads' state within one block's static shared-memory budget.
 template<int MAXT, int NJ, bool TREE>
-__global__ void __cluster_dims__(4, 1, 1) __launch_bounds__(2 * S, 2) rec_pair_kernel(const DecRecArgs a, int T) {
+__global__ void REC_CLUSTER_DIMS __launch_bounds__(2 * S, 2) rec_pair_kernel(const DecRecArgs a, int T) {
+#if DM_REC_NO_CLUSTERS
+    __trap();
+#else
     __shared__ RecResultSmem<rec_rows(MAXT)> sm[2];
     cg::cluster_group cl = cg::this_cluster();
     const int slot = threadIdx.x / S;
     rec_block<MAXT, NJ, false, false, true, TREE>(a, T, 2 * (blockIdx.x / 4) + slot, blockIdx.x % 4, sm[slot], &cl);
+#endif
 }
 template<int MAXT, int NJ>
-__global__ void __cluster_dims__(4, 1, 1) __launch_bounds__(S) rec_kernel(const DecRecArgs a, int T) {
+__global__ void REC_CLUSTER_DIMS __launch_bounds__(S) rec_kernel(const DecRecArgs a, int T) {
+#if DM_REC_NO_CLUSTERS
+    __trap();
+#else
     __shared__ RecSmem<NJ, rec_rows(MAXT)> sm;
     cg::cluster_group cl = cg::this_cluster();
     rec_block<MAXT, NJ, false>(a, T, blockIdx.x / 4, blockIdx.x % 4, sm, &cl);
+#endif
 }
 template<int NJ>
-__global__ void __cluster_dims__(4, 1, 1) __launch_bounds__(S) rec_tree32_kernel(const DecRecArgs a, int T) {
+__global__ void REC_CLUSTER_DIMS __launch_bounds__(S) rec_tree32_kernel(const DecRecArgs a, int T) {
+#if DM_REC_NO_CLUSTERS
+    __trap();
+#else
     extern __shared__ __align__(16) unsigned char dyn_smem[];
     auto& sm = *reinterpret_cast<RecSmem<NJ, 32>*>(dyn_smem);
     cg::cluster_group cl = cg::this_cluster();
     rec_block<32, NJ, false>(a, T, blockIdx.x / 4, blockIdx.x % 4, sm, &cl);
+#endif
 }
-#endif  // !DM_REC_NO_CLUSTERS
 
 template<int MAXT, int NJ>
 __global__ void __launch_bounds__(S) rec_split_kernel(const DecRecArgs a, int T) {
@@ -535,16 +554,28 @@ __device__ __forceinline__ DecRecArgs seg_args(const DecRecArgs& a0, const SegRo
 
 // rec_kernel over a segmented window: cluster row y is a window row, of which only a segment's first works, on the
 // segment's rows and state
-#if !DM_REC_NO_CLUSTERS
 template<int MAXT, int NJ>
-__global__ void __cluster_dims__(4, 1, 1) __launch_bounds__(S) rec_seg_kernel(const DecRecArgs a0, const SegRow* rows,
-                                                                              size_t state_off, const SegDst* dst,
-                                                                              size_t off_c, size_t off_hv) {
+__global__ void REC_CLUSTER_DIMS __launch_bounds__(S) rec_seg_kernel(const DecRecArgs a0, const SegRow* rows,
+                                                                     size_t state_off, const SegDst* dst,
+                                                                     size_t off_c, size_t off_hv) {
+#if DM_REC_NO_CLUSTERS
+    __trap();
+#else
     const SegRow r = rows[blockIdx.y];
     if (r.j != 0) return;
     __shared__ RecSmem<NJ, rec_rows(MAXT)> sm;
     cg::cluster_group cl = cg::this_cluster();
     rec_block<MAXT, NJ, false>(seg_args(a0, r, state_off, dst, off_c, off_hv), r.n, blockIdx.x / 4, blockIdx.x % 4, sm, &cl);
+#endif
+}
+
+// The split form of rec_tree32_kernel, a dense window of up to kDecMaxT rows (no thread-block clusters): its shared memory is
+// past the static limit, so dynamic and opted in
+template<int NJ>
+__global__ void __launch_bounds__(S) rec_split_tree32_kernel(const DecRecArgs a, int T) {
+    extern __shared__ __align__(16) unsigned char dyn_smem[];
+    auto& sm = *reinterpret_cast<RecSmem<NJ, 32, true>*>(dyn_smem);
+    rec_block<32, NJ, true>(a, T, blockIdx.x / 4, blockIdx.x % 4, sm, nullptr);
 }
 
 #include "gdn_segmented.cuh"
@@ -565,7 +596,6 @@ __global__ void __launch_bounds__(128) gates_kernel(const DecRecArgs a, int n_to
     ab_pair<NJ, false, Add>(a, wab, t, lane, dt, sa, al, be, gh);
     if (lane == 0) { gates[(size_t) t * a.h_v + gh] = al; gates[((size_t) n_tok + t) * a.h_v + gh] = be; }
 }
-#endif  // !DM_REC_NO_CLUSTERS
 
 }  // namespace
 }  // namespace basalt::kernels

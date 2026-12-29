@@ -1,6 +1,8 @@
 // src/kernels/cuda/gdn_window.cu - see include/basalt/kernels/gdn_window.hpp: one window's recurrence and its norm.
 #include "gdn_window_launch.cuh"
 
+#include <atomic>
+
 namespace basalt::kernels {
 namespace {
 // one warp per (token, value head): the head's four 32-value sums of squares in rank order, then norm_q8 per rank
@@ -73,6 +75,25 @@ void dec_gdn_rec(const DecRecArgs& a, int n_tok, void* stream) {
         by_width<RecK>(a.n_embd, n_tok, [&](auto k) { launch_pdl(k, grid, block, 0, s, a, n_tok); });
     }
     check_gdn(cudaGetLastError(), "dec_gdn_rec");
+}
+
+// 3 while the device runs the fused recurrence (thread-block clusters), 0 below compute capability 9.0: the callers
+// then take the per-stage kernels (dec_gdn_rec_split, dec_gdn_rec_norm and the segmented split).
+int dec_gdnf_mode() {
+    static std::atomic<signed char> known[64];   // per device: 0 unknown, else 1 + the mode
+    int dev = 0;
+    if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) { (void) cudaGetLastError(); return 0; }
+    signed char k = known[dev].load(std::memory_order_acquire);
+    if (k == 0) {
+        int major = 0;
+        if (cudaDeviceGetAttribute(&major, cudaDevAttrComputeCapabilityMajor, dev) != cudaSuccess) {
+            (void) cudaGetLastError();
+            return 0;
+        }
+        k = (signed char) (1 + (major >= 9 ? 3 : 0));
+        known[dev].store(k, std::memory_order_release);
+    }
+    return k - 1;
 }
 
 void dec_gdn_rec_norm(const DecRecArgs& a, int n_tok, void* stream) {
